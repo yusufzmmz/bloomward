@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VINEWARD</title>
+<style>
+  :root {
+    --mint: #c8ffe9;
+    --teal: #2f8f86;
+    --warm: #ffd9b0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #082426;
+    color: var(--mint);
+    font-family: "Trebuchet MS", "Gill Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  #game {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    user-select: none;
+  }
+  .overlay.hidden, .hidden { display: none !important; }
+  #title-screen {
+    background: radial-gradient(ellipse at 50% 44%, rgba(6, 32, 31, 0.04) 0%, rgba(6, 32, 31, 0.34) 52%, rgba(4, 20, 21, 0.84) 100%);
+  }
+  .eyebrow {
+    margin: 0 0 14px;
+    font-size: 12px;
+    letter-spacing: 0.42em;
+    text-transform: uppercase;
+    color: rgba(200, 255, 233, 0.55);
+  }
+  h1 {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: clamp(54px, 11vw, 132px);
+    line-height: 0.86;
+    letter-spacing: 0.2em;
+    color: #eafff5;
+    text-shadow: 0 0 16px rgba(134, 255, 214, 0.38), 0 0 52px rgba(80, 210, 180, 0.28), 0 10px 34px rgba(0, 0, 0, 0.35);
+  }
+  .subtitle {
+    margin: 18px 0 0;
+    font-size: 14px;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: rgba(214, 255, 240, 0.7);
+  }
+  .rule {
+    width: min(340px, 60vw);
+    height: 1px;
+    margin: 30px 0 28px;
+    background: linear-gradient(90deg, transparent, rgba(180, 255, 226, 0.55), transparent);
+  }
+  .start {
+    appearance: none;
+    border: 1px solid rgba(190, 255, 229, 0.55);
+    background: rgba(10, 52, 49, 0.45);
+    color: #eafff5;
+    padding: 14px 42px;
+    font: inherit;
+    font-size: 14px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+    backdrop-filter: blur(6px);
+  }
+  .start:hover, .start:focus-visible {
+    background: rgba(38, 142, 125, 0.5);
+    border-color: rgba(220, 255, 242, 0.9);
+    transform: translateY(-1px);
+    outline: none;
+  }
+  .controls {
+    margin-top: 26px;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    color: rgba(205, 255, 236, 0.55);
+  }
+  #hud {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .crosshair {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 50%;
+    background: rgba(232, 255, 247, 0.86);
+    box-shadow: 0 0 0 1px rgba(4, 27, 26, 0.32), 0 0 12px rgba(150, 255, 220, 0.45);
+  }
+  .hint {
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(226, 255, 244, 0.62);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+    white-space: nowrap;
+  }
+  .brand {
+    position: absolute;
+    left: 24px;
+    top: 20px;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 13px;
+    letter-spacing: 0.3em;
+    color: rgba(226, 255, 244, 0.7);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+  }
+  #pause-screen {
+    background: rgba(4, 22, 22, 0.58);
+    backdrop-filter: blur(3px);
+    cursor: pointer;
+  }
+  #pause-screen h2 {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400;
+    font-size: clamp(36px, 6vw, 64px);
+    letter-spacing: 0.18em;
+    color: #eafff5;
+  }
+  #pause-screen p {
+    margin: 18px 0 0;
+    font-size: 12px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: rgba(214, 255, 240, 0.7);
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="VINEWARD: a floating voxel island to explore"></canvas>
+
+<div id="title-screen" class="overlay">
+  <p class="eyebrow">a floating voxel world</p>
+  <h1>VINEWARD</h1>
+  <p class="subtitle">dawn on the mint sea</p>
+  <div class="rule"></div>
+  <button id="start-button" class="start" type="button">Start</button>
+  <p class="controls">WASD to move · mouse to look · space to jump</p>
+</div>
+
+<div id="pause-screen" class="overlay hidden">
+  <h2>Paused</h2>
+  <p>click to resume</p>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="crosshair"></div>
+  <div class="brand">VINEWARD</div>
+  <div class="hint">WASD move · mouse look · space jump</div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
