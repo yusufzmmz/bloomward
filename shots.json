@@ -4,15 +4,15 @@
     "query": "?shot=cover&seed=7"
   },
   {
-    "name": "02-grow.png",
+    "name": "02-battle.png",
+    "query": "?shot=battle&seed=7"
+  },
+  {
+    "name": "03-title.png",
+    "query": "?shot=title&seed=7"
+  },
+  {
+    "name": "04-grow.png",
     "query": "?shot=grow&seed=7"
-  },
-  {
-    "name": "03-build.png",
-    "query": "?shot=build&seed=7"
-  },
-  {
-    "name": "04-shrine.png",
-    "query": "?shot=shrine&seed=7"
   }
 ]

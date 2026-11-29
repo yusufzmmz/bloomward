@@ -162,5 +162,34 @@ export function createSound() {
         osc.stop(now + n.start + 0.62);
       }
     },
+
+    /**
+     * A short whoosh for a Sunblade swing: a quick falling sweep over a brief filtered-noise burst.
+     */
+    swingSound() {
+      if (!context || !master) return;
+      const now = context.currentTime;
+      const osc = context.createOscillator();
+      const env = context.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(900, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.14);
+      env.gain.setValueAtTime(0.0, now);
+      env.gain.linearRampToValueAtTime(0.07, now + 0.01);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(env).connect(master);
+      osc.start(now);
+      osc.stop(now + 0.2);
+      noiseBurst(0.1, 0.05, 1400);
+    },
+
+    /**
+     * A short woody thunk for a hit with the Sunblade.
+     */
+    hitSound() {
+      if (!context || !master) return;
+      tone(180, 0.08, 'triangle', 0.1, 90);
+      noiseBurst(0.06, 0.04, 420);
+    },
   };
 }

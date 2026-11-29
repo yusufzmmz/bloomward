@@ -31,7 +31,8 @@ import {
   createClouds,
   createSkyDome,
 } from './render.js';
-import { createCharacter, poseMining, poseNeutral } from './character.js';
+import { createCharacter, poseMining, poseNeutral, poseSwing } from './character.js';
+import { createHusk, updateHusk } from './creatures.js';
 import { createPlayer } from './player.js';
 import { createHud } from './hud.js';
 import { createSound } from './sound.js';
@@ -101,6 +102,8 @@ scene.add(island);
 
 const player = createPlayer(world, canvas);
 
+const SUNBLADE_BLOCK = 13;
+
 const HOTBAR = [
   { name: 'Grass', block: GRASS, color: '#5f9e4a', count: 24 },
   { name: 'Dirt', block: DIRT, color: '#8a5b34', count: 24 },
@@ -108,6 +111,7 @@ const HOTBAR = [
   { name: 'Wood', block: BARK, color: '#6a4528', count: 16 },
   { name: 'Leaf', block: LEAVES, color: '#3f7f3a', count: 16 },
   { name: 'Seed', block: SEED, color: '#b08a3a', count: 12 },
+  { name: 'Sunblade', block: SUNBLADE_BLOCK, color: '#e8c078', count: 1 },
 ];
 
 let selected = 0;
@@ -117,6 +121,9 @@ let blightAccumulator = 0;
 let growthAccumulator = 0;
 let blightWarned50 = false;
 let blightWarned80 = false;
+
+let husks = [];
+let huskSpawnAccumulator = 0;
 
 let shrineActive = false;
 let shrineX = 0;
@@ -167,6 +174,7 @@ function setupShots() {
   const gardener = createCharacter();
   gardener.name = 'gardener';
   scene.add(gardener);
+  player.model = gardener;
 
   if (shot === 'cover') {
     // ---- ROBUST COVER STAGING ----
@@ -252,6 +260,10 @@ function setupShots() {
 
     hud.updateSunfruitScore(0);
     hud.updateBlightProgress(0);
+
+    // No husks spawn in shot mode except the one staged in battle.
+  } else if (shot === 'battle') {
+    stageBattle();
   } else if (shot === 'build') {
     // ---- ROBUST BUILD STAGING ----
     // Builder platform on centre (24, 24).
@@ -294,6 +306,8 @@ function setupShots() {
     hud.updateBlightProgress(0);
 
     // stageBuild() removed the pit-clearing; nothing extra needed.
+  } else if (shot === 'battle') {
+    stageBattle();
   } else if (shot === 'shrine') {
     // ---- ROBUST SHRINE STAGING ----
     // Build the shrine ON the platform at (26, 24).
@@ -347,6 +361,31 @@ function setupShots() {
 
     hud.updateSunfruitScore(1);
     hud.updateBlightProgress(0);
+  } else if (shot === 'title') {
+    stageCover();
+    const C = { x: 24, z: 24 };
+    const surfY = world.topAt(C.x, C.z);
+
+    // Title camera: high isometric over the island, looking down at the centre.
+    camera.position.set(54, surfY + 18, 54);
+    camera.lookAt(24, surfY + 3, 24);
+    camera.fov = 55;
+    camera.updateProjectionMatrix();
+    currentFov = 55;
+
+    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
+
+    const titleKnight = createCharacter();
+    titleKnight.name = 'gardener';
+    titleKnight.position.set(30, world.topAt(30, 30) + 1, 30);
+    titleKnight.rotation.y = Math.PI * 0.75;
+    scene.add(titleKnight);
+
+    // Show the title screen with the same calls the boot path uses.
+    hud.showTitle();
+
+    hud.updateSunfruitScore(0);
+    hud.updateBlightProgress(0);
   }
 
   // ---- render twice for a clean screenshot -----------------------------------------------
@@ -359,6 +398,92 @@ function setupShots() {
 }
 
 // ---- shot-specific staging helpers ------------------------------------------------------------
+
+function stageBattle() {
+  // ---- flatten a platform at centre (24, 24) ----
+  const C = { x: 24, z: 24 };
+  const surfY = world.topAt(C.x, C.z);
+
+  for (let x = 12; x <= 36; x += 1) {
+    for (let z = 16; z <= 32; z += 1) {
+      const top = world.topAt(x, z);
+      if (top < 0) continue;
+      for (let y = top; y > surfY; y -= 1) {
+        world.set(x, y, z, AIR);
+      }
+      world.set(x, surfY, z, GRASS);
+    }
+  }
+
+  // ---- stage 3 plants and one Blaired patch beside them ----
+  world.set(12, surfY + 1, 24, PLANT_1);
+  world.set(15, surfY + 1, 24, PLANT_2);
+  world.set(18, surfY + 1, 24, PLANT_3);
+
+  // A Blaired patch to the right of the plants.
+  for (let dx = 0; dx < 2; dx += 1) {
+    for (let dz = 0; dz < 2; dz += 1) {
+      world.set(21 + dx, surfY, 24 + dz, BLAIRD);
+    }
+  }
+
+  // ---- place the knight and one husk 2.2 blocks apart, facing each other ----
+  const knight = createCharacter();
+  knight.name = 'gardener';
+  const knightX = 22.9;
+  const knightZ = 24;
+  const knightY = world.topAt(Math.round(knightX), Math.round(knightZ)) + 1;
+  knight.position.set(knightX, knightY, knightZ);
+  knight.rotation.y = Math.PI;
+  poseSwing(knight);
+  scene.add(knight);
+
+  const husk = createHusk();
+  husk.name = 'husk';
+  const huskX = 25.1;
+  const huskZ = 24;
+  const huskY = world.topAt(Math.round(huskX), Math.round(huskZ)) + 1;
+  husk.position.set(huskX, huskY, huskZ);
+  husk.rotation.y = 0;
+  scene.add(husk);
+
+  // ---- side-on camera: perpendicular to the line between them ----
+  // The line between knight and husk is along X; camera perpendicular is along Z.
+  const midpoint = { x: (knightX + huskX) / 2, z: (knightZ + huskZ) / 2 };
+  const midGround = world.topAt(Math.round(midpoint.x), Math.round(midpoint.z));
+  const surfYb = midGround >= 0 ? midGround : 0;
+  camera.position.set(midpoint.x, surfYb + 2, midpoint.z + 7);
+  camera.lookAt(midpoint.x, surfYb + 1.2, midpoint.z);
+  camera.fov = 50;
+  camera.updateProjectionMatrix();
+  currentFov = 50;
+
+  scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
+
+  // Keep the husk's target at the knight for the staged pose.
+  window.__battleHusk = husk;
+  window.__battleHuskTarget = { x: knightX, z: knightZ };
+
+  selected = 6;
+  hud.setHotbar(HOTBAR, selected);
+  hud.updateSunfruitScore(0);
+  hud.updateBlightProgress(0);
+
+  sunfruitScore = 0;
+  blightProgress = 0;
+  blightAccumulator = 0;
+  growthAccumulator = 0;
+  blightWarned50 = false;
+  blightWarned80 = false;
+
+  shrineActive = false;
+  shrineX = 0;
+  shrineY = 0;
+  shrineZ = 0;
+  hud.hideTitle();
+  hud.showGame();
+  hud.hidePause();
+}
 
 function stageCover() {
   const center = world.center;
@@ -406,6 +531,19 @@ function stageCover() {
 }
 
 function stageGrow() {
+  // ---- clear blocks above each column's surface for x in 8..40, z in 10..38 ----
+  for (let x = 8; x <= 40; x += 1) {
+    for (let z = 10; z <= 38; z += 1) {
+      const top = world.topAt(x, z);
+      if (top < 0) continue;
+      for (let y = top + 1; y < world.sy; y += 1) {
+        if (world.get(x, y, z) !== AIR) {
+          world.set(x, y, z, AIR);
+        }
+      }
+    }
+  }
+
   // Nothing extra; the row is built above in setupShots.
 }
 
@@ -504,6 +642,14 @@ function beginPlay() {
   setMode('play');
   accumulator = 0;
 
+  const knight = createCharacter();
+  knight.name = 'gardener';
+  knight.position.set(player.state.x, player.state.y, player.state.z);
+  knight.rotation.y = player.state.yaw;
+  scene.add(knight);
+  player.model = knight;
+  poseNeutral(knight);
+
   // Place the Sun Shrine floating above the island.
   const shrineDist = 15;
   const shrineAngle = Math.random() * Math.PI * 2;
@@ -562,13 +708,19 @@ canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 canvas.addEventListener('mousedown', (event) => {
   if (mode !== 'play' || document.pointerLockElement !== canvas) return;
-  if (event.button === 0) breakBlock();
+  if (event.button === 0) {
+    if (selected === 6) {
+      swingSunblade();
+    } else {
+      breakBlock();
+    }
+  }
   if (event.button === 2) placeBlock();
 });
 
 window.addEventListener('keydown', (event) => {
   if (mode !== 'play') return;
-  if (/^Digit[1-6]$/.test(event.code)) {
+  if (/^Digit[1-7]$/.test(event.code)) {
     event.preventDefault();
     selectSlot(Number(event.code.slice(5)) - 1);
   }
@@ -639,6 +791,249 @@ function updateGrowth(dt) {
     advanceAllPlants(world);
     growthAccumulator -= GROWTH_INTERVAL;
   }
+}
+
+function swingSunblade() {
+  sound.swingSound();
+
+  // Hold poseSwing for 0.25s.
+  poseSwing(player.model);
+  swingTimer = 0.25;
+
+  // Find nearest husk within 2.4 blocks in front of the player.
+  const eye = player.eye();
+  const dir = player.lookDirection();
+  const best = findNearestHuskInFront(eye, dir, 2.4);
+  if (best) {
+    // Deal 1 damage.
+    best.husk.userData.health -= 1;
+    sound.hitSound();
+
+    // Small knockback away from the player.
+    const hx = best.husk.position.x - eye.x;
+    const hz = best.husk.position.z - eye.z;
+    const hdist = Math.hypot(hx, hz) || 0.001;
+    const kb = 1.2;
+    best.husk.position.x += (hx / hdist) * kb;
+    best.husk.position.z += (hz / hdist) * kb;
+
+    // Brief white flash of its materials (0.12s).
+    flashHuskMaterials(best.husk, 0.12);
+
+    if (best.husk.userData.health <= 0) {
+      // Remove husk from scene.
+      scene.remove(best.husk);
+      husks = husks.filter((h) => h.husk !== best.husk);
+
+      // Raise SEED count by 1.
+      sunfruitScore += 1;
+      hud.updateSunfruitScore(sunfruitScore);
+    }
+  }
+}
+
+function findNearestHuskInFront(eye, dir, maxDist) {
+  let nearest = null;
+  let nearestDist = maxDist;
+  for (const entry of husks) {
+    const h = entry.husk;
+    const dx = h.position.x - eye.x;
+    const dz = h.position.z - eye.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > maxDist) continue;
+    // Check it is in front: dot with look direction (ignore vertical).
+    const flatDir = { x: dir.x, z: dir.z };
+    const flatLen = Math.hypot(flatDir.x, flatDir.z) || 1;
+    const dot = (dx * flatDir.x + dz * flatDir.z) / (dist * flatLen);
+    if (dot < 0.25) continue;
+    if (dist < nearestDist) {
+      nearestDist = dist;
+      nearest = entry;
+    }
+  }
+  return nearest;
+}
+
+function flashHuskMaterials(husk, duration) {
+  const flashColor = new THREE.Color(0xffffff);
+  const originalColors = new Map();
+  husk.traverse((node) => {
+    if (node.isMesh && node.material) {
+      if (Array.isArray(node.material)) {
+        node.material.forEach((m) => {
+          if (m.color) {
+            originalColors.set(m, m.color.clone());
+            m.color.copy(flashColor);
+          }
+        });
+      } else if (node.material.color) {
+        originalColors.set(node.material, node.material.color.clone());
+        node.material.color.copy(flashColor);
+      }
+    }
+  });
+  setTimeout(() => {
+    husk.traverse((node) => {
+      if (node.isMesh && node.material && originalColors.has(node.material)) {
+        if (Array.isArray(node.material)) {
+          node.material.forEach((m) => {
+            if (originalColors.has(m)) m.color.copy(originalColors.get(m));
+          });
+        } else {
+          node.material.color.copy(originalColors.get(node.material));
+        }
+      }
+    });
+  }, duration * 1000);
+}
+
+let swingTimer = 0;
+
+function updateHusks(dt) {
+  if (mode !== 'play') return;
+
+  // Reset swing pose after the hold time.
+  if (swingTimer > 0) {
+    swingTimer -= dt;
+    if (swingTimer <= 0) {
+      poseNeutral(player.model);
+    }
+  }
+
+  // Husk spawning: one husk every 45 seconds, at most 3 alive. No spawning in shot mode.
+  if (!shot) {
+    huskSpawnAccumulator += dt;
+    while (huskSpawnAccumulator >= 45 && husks.length < 3) {
+      huskSpawnAccumulator -= 45;
+      spawnHusk();
+    }
+  }
+
+  // Update each husk.
+  for (const entry of husks) {
+    const husk = entry.husk;
+    const target = entry.target;
+
+    // Touching the player: knock back, raise blight, 2s cooldown per husk.
+    const dx = husk.position.x - player.state.x;
+    const dz = husk.position.z - player.state.z;
+    const distToPlayer = Math.hypot(dx, dz);
+    if (distToPlayer < 0.8) {
+      if (!entry.cooldown || entry.cooldown <= 0) {
+        // Knock player back.
+        const px = player.state.x - husk.position.x;
+        const pz = player.state.z - husk.position.z;
+        const plen = Math.hypot(px, pz) || 0.001;
+        player.state.vx += (px / plen) * 3;
+        player.state.vz += (pz / plen) * 3;
+
+        blightProgress += 2;
+        hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
+
+        entry.cooldown = 2;
+      }
+    } else {
+      if (entry.cooldown !== undefined) entry.cooldown -= dt;
+    }
+
+    // Move husk toward its target.
+    updateHusk(husk, world, target, dt);
+
+    // Check: reached a plant? Eat it over 2 seconds.
+    const hx = Math.round(husk.position.x);
+    const hz = Math.round(husk.position.z);
+    const top = world.topAt(hx, hz);
+    if (top >= 0) {
+      for (let y = top; y <= top + 3; y += 1) {
+        const id = world.get(hx, y, hz);
+        if (id >= PLANT_1 && id <= PLANT_4 || id === SUNFRUIT) {
+          if (!entry.eating) {
+            entry.eating = { y, duration: 0 };
+          }
+          break;
+        }
+      }
+    }
+
+    if (entry.eating) {
+      entry.eating.duration += dt;
+      if (entry.eating.duration >= 2) {
+        const y = entry.eating.y;
+        if (world.get(hx, y, hz) === SUNFRUIT) {
+          world.set(hx, y, hz, BLAIRD);
+        } else if (world.get(hx, y, hz) >= PLANT_1 && world.get(hx, y, hz) <= PLANT_4) {
+          world.set(hx, y, hz, BLAIRD);
+        }
+        blightProgress += 4;
+        hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
+        rebuildIslandMesh();
+        entry.eating = null;
+        entry.target = findHuskTarget();
+      }
+    }
+  }
+}
+
+function spawnHusk() {
+  // Spawn at a random island-edge cell.
+  const edge = () => {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = WORLD.radius * (0.85 + Math.random() * 0.12);
+    const x = Math.round(world.center.x + Math.cos(angle) * dist);
+    const z = Math.round(world.center.z + Math.sin(angle) * dist);
+    const top = world.topAt(x, z);
+    if (top >= 0) return { x, z, top };
+    return null;
+  };
+
+  let pos = edge();
+  let attempts = 0;
+  while (!pos && attempts < 50) {
+    pos = edge();
+    attempts += 1;
+  }
+  if (!pos) return;
+
+  const husk = createHusk();
+  husk.position.set(pos.x + 0.5, pos.top + 1, pos.z + 0.5);
+  scene.add(husk);
+
+  husks.push({
+    husk,
+    target: findHuskTarget(),
+    cooldown: 0,
+    eating: null,
+  });
+}
+
+function findHuskTarget() {
+  // Find nearest plant (PLANT_1..PLANT_4 or SUNFRUIT). Walk toward it.
+  // Use the last husk in the list as the reference; if none, use player.
+  const reference = husks.length > 0 ? husks[husks.length - 1].husk.position : player.state;
+  let best = null;
+  let bestDist = Infinity;
+
+  for (let x = 0; x < world.sx; x += 1) {
+    for (let z = 0; z < world.sz; z += 1) {
+      const top = world.topAt(x, z);
+      if (top < 0) continue;
+      for (let y = top; y <= top + 4; y += 1) {
+        const id = world.get(x, y, z);
+        if ((id >= PLANT_1 && id <= PLANT_4) || id === SUNFRUIT) {
+          const dist = Math.hypot(x + 0.5 - reference.x, z + 0.5 - reference.z);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = { x: x + 0.5, z: z + 0.5 };
+          }
+        }
+      }
+    }
+  }
+
+  if (best) return best;
+
+  // No plant: walk toward the player.
+  return { x: player.state.x, z: player.state.z };
 }
 
 function updateBlight(dt) {
@@ -734,6 +1129,8 @@ function restartWorld() {
   growthAccumulator = 0;
   blightWarned50 = false;
   blightWarned80 = false;
+  husks = [];
+  huskSpawnAccumulator = 0;
   shrineActive = false;
   shrineX = 0;
   shrineY = 0;
@@ -761,6 +1158,21 @@ function frame(now) {
     );
     camera.lookAt(target[0], target[1], target[2]);
     highlight.visible = false;
+  } else if (shot === 'title' && window.__shotReady) {
+    renderer.render(scene, camera);
+    return;
+  } else if (mode === 'title') {
+    orbit += dt * 0.09;
+    setFov(TITLE_FOV);
+    const target = [world.center.x + 0.5, 14, world.center.z + 0.5];
+    const angle = orbit;
+    camera.position.set(
+      target[0] + Math.cos(angle) * 46,
+      target[1] + 18 + Math.sin(angle * 0.6) * 2.5,
+      target[2] + Math.sin(angle) * 46,
+    );
+    camera.lookAt(target[0], target[1], target[2]);
+    highlight.visible = false;
   } else if (mode === 'play') {
     setFov(PLAY_FOV);
     accumulator += dt;
@@ -768,6 +1180,7 @@ function frame(now) {
       player.update(STEP);
       updateFootsteps(STEP);
       updateGrowth(STEP);
+      updateHusks(STEP);
       updateBlight(STEP);
       checkShrineInteraction();
       hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
@@ -775,6 +1188,10 @@ function frame(now) {
     }
     player.applyToCamera(camera);
     updateHighlight();
+    if (player.model) {
+      player.model.position.set(player.state.x, player.state.y, player.state.z);
+      player.model.rotation.y = player.state.yaw;
+    }
   }
 
   clouds.position.x = (clouds.position.x + 0.04) % 280 - 140;
