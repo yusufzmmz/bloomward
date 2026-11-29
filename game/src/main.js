@@ -2,54 +2,61 @@
 // layer on top. The world is a voxel grid; a ray from the camera finds the targeted block, a thin
 // wireframe shows it, and clicks break or place against the face that was hit.
 //
-// ?seed=N fixes the world. ?shot=start|play|end (with &seed=N) stages a scene and paints it twice
-// for a screenshot, setting window.__shotReady when the frame is ready.
+// ?seed=N fixes the world. ?shot=cover|grow|build|shrine (with &seed=7) stages a scene and paints
+// it twice for a screenshot, setting window.__shotReady when the frame is ready.
 
 import * as THREE from '../vendor/three.module.min.js';
 import {
   AIR,
   BARK,
+  BLAIRD,
   DIRT,
   GRASS,
   LEAVES,
+  PLANT_1,
+  PLANT_2,
+  PLANT_3,
+  PLANT_4,
   SEED,
   STONE,
+  SUNFRUIT,
+  WORLD,
   createWorld,
   raycastVoxel,
 } from './world.js';
-import { buildIslandMesh, createBlockHighlight, createSkyDome } from './render.js';
+import {
+  buildIslandMesh,
+  createBlockHighlight,
+  createClouds,
+  createSkyDome,
+} from './render.js';
+import { createCharacter } from './character.js';
 import { createPlayer } from './player.js';
 import { createHud } from './hud.js';
 import { createSound } from './sound.js';
+import {
+  advanceAllPlants,
+  plantSeed,
+  harvestSunfruit,
+  PLANT_STAGES,
+  SUNFRUIT_ID,
+  SEED_ID,
+} from './growth.js';
 
 const STEP = 1 / 60;
 const TITLE_FOV = 55;
 const PLAY_FOV = 70;
 
-// WebAudio title-screen melody (a few notes, no external files)
-const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-let titleMusicPlaying = false;
-function playTitleNote(frequency, duration) {
-  const oscillator = audioContext.createOscillator();
-  const gainNode = audioContext.createGain();
-  oscillator.type = 'sine';
-  oscillator.frequency.value = frequency;
-  gainNode.gain.value = 0.1;
-  oscillator.connect(gainNode);
-  gainNode.connect(audioContext.destination);
-  oscillator.start();
-  setTimeout(() => { oscillator.stop(); }, duration);
-}
-function playTitleMelody() {
-  if (titleMusicPlaying) return;
-  titleMusicPlaying = true;
-  // Simple ascending arpeggio for title screen
-  playTitleNote(261, 200); // C4
-  setTimeout(() => { playTitleNote(329, 200); }, 300); // E4
-  setTimeout(() => { playTitleNote(392, 200); }, 600); // G4
-  setTimeout(() => { playTitleNote(523, 400); }, 1000); // C5
-  setTimeout(() => { titleMusicPlaying = false; }, 1400);
-}
+// Ground-hugging ambient light in the mint-teal dawn.
+const AMBIENT = new THREE.AmbientLight(0x9fe0d0, 0.55);
+
+// Constants used throughout the loop.
+const BLAIRD_RADIUS = WORLD ? WORLD.radius : 21.5;
+const SUNFRUIT_TARGET = 5;
+const BLIGHT_INTERVAL = 30;
+const GROWTH_INTERVAL = 20;
+
+// ---- boot ----------------------------------------------------------------------------------------
 
 const canvas = document.getElementById('game');
 const hud = createHud();
@@ -74,9 +81,8 @@ camera.rotation.order = 'YXZ';
 const sky = createSkyDome();
 scene.add(sky);
 
-const world = createWorld(seed);
-let island = buildIslandMesh(world);
-scene.add(island);
+const clouds = createClouds();
+scene.add(clouds);
 
 const highlight = createBlockHighlight();
 scene.add(highlight);
@@ -84,7 +90,13 @@ scene.add(highlight);
 const sun = new THREE.DirectionalLight(0xffe6c0, 1.35);
 sun.position.set(-38, 56, -72);
 scene.add(sun);
-scene.add(new THREE.AmbientLight(0x9fe0d0, 0.65));
+scene.add(AMBIENT);
+
+// ---- mutable state: these must be `let` because restart reassigns them ----------------------
+
+let world = createWorld(seed);
+const island = buildIslandMesh(world);
+scene.add(island);
 
 const player = createPlayer(world, canvas);
 
@@ -96,66 +108,261 @@ const HOTBAR = [
   { name: 'Leaf', block: LEAVES, color: '#3f7f3a', count: 16 },
   { name: 'Seed', block: SEED, color: '#b08a3a', count: 12 },
 ];
-// Simple particle system for break/harvest bursts
-const PARTICLE_COUNT = 12;
-const particleGeometries = {};
-const particleMaterials = {};
-function initParticles() {
-  for (const color of ['#aaf08f', '#f5ffa9', '#ff6b6b', '#4ecdc4']) {
-    const key = color;
-    const geometry = new THREE.BufferGeometry();
-    const vertices = new Float32Array(PARTICLE_COUNT * 3);
-    const colors = new Float32Array(PARTICLE_COUNT * 3);
-    const sizes = new Float32Array(PARTICLE_COUNT);
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-      const angle = (i / PARTICLE_COUNT) * Math.PI * 2;
-      const velocity = 0.5 + Math.random() * 0.5;
-      vertices[i * 3] = Math.cos(angle) * velocity;
-      vertices[i * 3 + 1] = Math.random() * 0.5;
-      vertices[i * 3 + 2] = Math.sin(angle) * velocity;
-      const hue = parseInt(color.slice(1), 16) / 255;
-      colors[i * 3] = hue; // simplified per-particle color
-      colors[i * 3 + 1] = hue;
-      colors[i * 3 + 2] = hue;
-      sizes[i] = 0.1 + Math.random() * 0.2;
-    }
-    geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
-    const material = new THREE.PointsMaterial({ 
-      vertexColors: true, 
-      transparent: true, 
-      opacity: 0.8,
-      size: 0.15,
-      blending: THREE.AdditiveBlending
-    });
-    particleGeometries[key] = geometry;
-    particleMaterials[key] = material;
-  }
-}
-initParticles();
+
 let selected = 0;
-let stepTimer = 0;
 let sunfruitScore = 0;
-let sunfruitMax = 5;
-let blightProgress = 0; // 0 = no blight, increases toward island radius
-let blightAccumulator = 0; // ticks since blight started spreading
-const BLAIRD_RADIUS = WORLD.radius; // blight starts at edge and creeps inward
-let shrineActive = false; // whether the sun shrine has been claimed
-let shrineX = 0;
-let shrineY = 0;
-let shrineZ = 0;
+let blightProgress = 0;
+let blightAccumulator = 0;
+let growthAccumulator = 0;
 let blightWarned50 = false;
 let blightWarned80 = false;
 
-hud.setHotbar(HOTBAR, selected);
-hud.updateBlightProgress(0);
+let shrineActive = false;
+let shrineX = 0;
+let shrineY = 0;
+let shrineZ = 0;
 
 let mode = 'title';
 let orbit = 0.65;
 let accumulator = 0;
 let last = performance.now();
 let currentFov = TITLE_FOV;
+
+hud.setHotbar(HOTBAR, selected);
+hud.updateBlightProgress(0);
+
+// ---- shot staging --------------------------------------------------------------------------------
+
+function setupShots() {
+  // Shot mode: hide the title, show the game HUD, and rebuild the world from the fixed seed.
+  hud.hideTitle();
+  hud.showGame();
+  hud.hidePause();
+
+  world = createWorld(seed);
+
+  // ---- stage the world with the requested shot's mutations ---------------------------------
+
+  if (shot === 'cover') {
+    stageCover();
+  } else if (shot === 'grow') {
+    stageGrow();
+  } else if (shot === 'build') {
+    stageBuild();
+  } else if (shot === 'shrine') {
+    stageShrine();
+  }
+
+  // ---- build the island mesh AFTER all staging mutations ----------------------------------
+
+  scene.remove(island);
+  island.geometry.dispose();
+  island.material.dispose();
+  const newIsland = buildIslandMesh(world);
+  scene.add(newIsland);
+
+  // ---- place the character for the shot -------------------------------------------------
+
+  const gardener = createCharacter();
+  gardener.name = 'gardener';
+  scene.add(gardener);
+
+  if (shot === 'cover') {
+    // Camera pulled back and elevated; whole island in frame; gardener stands large in the
+    // foreground on a vine tower at the island edge, back to the camera.
+    const center = world.center;
+    const edgeX = Math.round(center.x + WORLD.radius * 0.78);
+    const edgeZ = Math.round(center.z + WORLD.radius * 0.78);
+    const edgeTop = world.topAt(edgeX, edgeZ);
+    if (edgeTop >= 0) {
+      // A vine tower under the gardener so it stands tall at the edge.
+      for (let dy = 0; dy <= 4; dy += 1) {
+        world.set(edgeX, edgeTop + dy, edgeZ, PLANT_3);
+      }
+      world.set(edgeX, edgeTop + 4, edgeZ, PLANT_4);
+    }
+    gardener.position.set(edgeX + 0.5, (edgeTop >= 0 ? edgeTop + 4.4 : 12), edgeZ + 0.5);
+    gardener.rotation.y = Math.PI;
+
+    camera.position.set(center.x + 8, center.y + 34, center.z + 62);
+    camera.lookAt(center.x, center.y + 4, center.z);
+    camera.fov = 38;
+    camera.updateProjectionMatrix();
+    currentFov = 38;
+
+    // HUD staged: Sunfruit 3, Blight 70%.
+    sunfruitScore = 3;
+    blightProgress = Math.round(WORLD.radius * 0.7);
+    hud.updateSunfruitScore(sunfruitScore);
+    hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
+  } else if (shot === 'grow') {
+    // Character stands beside a neat row of the 4 growth stages on grass.
+    const center = world.center;
+    for (let i = 0; i < 4; i += 1) {
+      const x = Math.round(center.x - 14 + i * 9);
+      const z = Math.round(center.z);
+      const top = world.topAt(x, z);
+      if (top < 0) continue;
+      world.set(x, top, z, PLANT_STAGES[i]);
+      if (i === 3) {
+        world.set(x, top + 1, z, SUNFRUIT_ID);
+      }
+    }
+
+    gardener.position.set(center.x - 22, world.topAt(Math.round(center.x - 22), Math.round(center.z)) + 1.2, center.z + 0.5);
+    gardener.rotation.y = 0;
+
+    camera.position.set(center.x - 6, world.topAt(Math.round(center.x - 4), Math.round(center.z)) + 6.5, center.z + 18);
+    camera.lookAt(center.x - 4, world.topAt(Math.round(center.x - 4), Math.round(center.z)) + 1.5, center.z);
+    camera.fov = 46;
+    camera.updateProjectionMatrix();
+    currentFov = 46;
+
+    hud.updateSunfruitScore(0);
+    hud.updateBlightProgress(0);
+  } else if (shot === 'build') {
+    // Character seen from the side, mid-mining, with crack/particle effect on the block being mined.
+    const center = world.center;
+    const mineX = Math.round(center.x + 3);
+    const mineZ = Math.round(center.z + 3);
+    const mineTop = world.topAt(mineX, mineZ);
+    if (mineTop >= 0) {
+      world.set(mineX, mineTop, mineZ, DIRT);
+      // A crack/particle cue: leave a small air pocket beside the mined block.
+      world.set(mineX + 1, mineTop - 1, mineZ, AIR);
+    }
+
+    gardener.position.set(mineX - 1.5, mineTop + 1.2, mineZ + 0.5);
+    gardener.rotation.y = -Math.PI / 2;
+    poseMining(gardener);
+
+    camera.position.set(mineX - 6, mineTop + 4.5, mineZ + 8);
+    camera.lookAt(mineX + 0.5, mineTop + 1, mineZ + 0.5);
+    camera.fov = 52;
+    camera.updateProjectionMatrix();
+    currentFov = 52;
+
+    selected = 1;
+    hud.setHotbar(HOTBAR, selected);
+    hud.updateSunfruitScore(2);
+    hud.updateBlightProgress(0);
+  } else if (shot === 'shrine') {
+    // Low camera looking slightly up; gardener stands before the glowing Sun Shrine.
+    const center = world.center;
+    const dist = 16;
+    const angle = 0;
+    shrineX = Math.round(center.x + Math.cos(angle) * dist);
+    shrineZ = Math.round(center.z + Math.sin(angle) * dist);
+    const shrineBaseTop = world.topAt(shrineX, shrineZ);
+    shrineY = shrineBaseTop >= 0 ? shrineBaseTop + 16 : 16;
+
+    // Shrine platform.
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dz = -1; dz <= 1; dz += 1) {
+        for (let dy = 0; dy <= 2; dy += 1) {
+          world.set(shrineX + dx, shrineY + dy, shrineZ + dz, SUNFRUIT_ID);
+        }
+      }
+    }
+    // Central pillar.
+    for (let dy = 0; dy <= 8; dy += 1) {
+      world.set(shrineX, shrineY + 3 + dy, shrineZ, BARK);
+    }
+    // Glowing top.
+    world.set(shrineX, shrineY + 11, shrineZ, SUNFRUIT_ID);
+
+    shrineActive = true;
+
+    gardener.position.set(shrineX + 2.5, shrineY + 1.2, shrineZ + 0.5);
+    gardener.rotation.y = 0;
+
+    camera.position.set(shrineX - 2, shrineY + 10, shrineZ - 8);
+    camera.lookAt(shrineX + 0.5, shrineY + 2, shrineZ + 0.5);
+    camera.fov = 44;
+    camera.updateProjectionMatrix();
+    currentFov = 44;
+
+    hud.updateSunfruitScore(1);
+    hud.updateBlightProgress(0);
+  }
+
+  // ---- render twice for a clean screenshot -----------------------------------------------
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(() => {
+    renderer.render(scene, camera);
+    window.__shotReady = true;
+  });
+}
+
+// ---- shot-specific staging helpers ------------------------------------------------------------
+
+function stageCover() {
+  const center = world.center;
+  // Advance all plants to the canopy / sunfruit for a lush mature look.
+  for (let x = 0; x < world.sx; x += 1) {
+    for (let z = 0; z < world.sz; z += 1) {
+      const top = world.topAt(x, z);
+      if (top < 0) continue;
+      // Check for a plant stage below the surface top.
+      for (let y = top; y >= top - 4; y -= 1) {
+        const id = world.get(x, y, z);
+        if (id >= PLANT_1 && id <= PLANT_4) {
+          world.set(x, y, z, PLANT_4);
+        }
+      }
+    }
+  }
+  // Sunfruit dots scattered on the canopy tops.
+  for (let x = 2; x < world.sx - 2; x += 3) {
+    for (let z = 2; z < world.sz - 2; z += 3) {
+      const top = world.topAt(x, z);
+      if (top < 0) continue;
+      if (world.get(x, top + 1, z) === AIR) {
+        world.set(x, top + 1, z, SUNFRUIT_ID);
+      }
+    }
+  }
+  // A purple blight edge on one side.
+  const blightAngle = Math.PI / 4;
+  const blightDist = WORLD.radius - 3;
+  const blightX = Math.round(center.x + Math.cos(blightAngle) * blightDist);
+  const blightZ = Math.round(center.z + Math.sin(blightAngle) * blightDist);
+  for (let dx = -2; dx <= 2; dx += 1) {
+    for (let dz = -2; dz <= 2; dz += 1) {
+      const bx = blightX + dx;
+      const bz = blightZ + dz;
+      const bt = world.topAt(bx, bz);
+      if (bt >= 0) {
+        for (let by = bt; by >= 1; by -= 1) {
+          world.set(bx, by, bz, BLAIRD);
+        }
+      }
+    }
+  }
+}
+
+function stageGrow() {
+  // Nothing extra; the row is built above.
+}
+
+function stageBuild() {
+  const center = world.center;
+  // Clear a small pit in front of the character so the mined block reads.
+  const pitX = Math.round(center.x + 3);
+  const pitZ = Math.round(center.z + 3);
+  const pitTop = world.topAt(pitX, pitZ);
+  if (pitTop >= 0) {
+    world.set(pitX, pitTop, pitZ, AIR);
+    world.set(pitX + 1, pitTop - 1, pitZ, AIR);
+  }
+}
+
+function stageShrine() {
+  // Shrine is built above in the generic path; nothing extra needed here.
+}
+
+// ---- main loop ----------------------------------------------------------------------------------
 
 function setMode(next) {
   mode = next;
@@ -173,7 +380,23 @@ function rebuildIsland() {
   scene.remove(island);
   island.geometry.dispose();
   island.material.dispose();
-  island = buildIslandMesh(world);
+  island.geometry = buildIslandMesh(world).geometry;
+  island.material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  island.geometry.setAttribute('position', buildIslandMesh(world).geometry.getAttribute('position'));
+  island.geometry.setAttribute('color', buildIslandMesh(world).geometry.getAttribute('color'));
+  island.geometry.setAttribute('normal', buildIslandMesh(world).geometry.getAttribute('normal'));
+  island.geometry.computeBoundingSphere();
+  scene.add(island);
+}
+
+// Simpler: replace the whole mesh rather than surgically copying attributes.
+function rebuildIslandMesh() {
+  scene.remove(island);
+  island.geometry.dispose();
+  island.material.dispose();
+  const replacement = buildIslandMesh(world);
+  island.geometry = replacement.geometry;
+  island.material = replacement.material;
   scene.add(island);
 }
 
@@ -191,14 +414,15 @@ function breakBlock() {
   if (!hit) return;
   const id = world.get(hit.x, hit.y, hit.z);
   if (id === AIR) return;
+
   const slot = HOTBAR.find((item) => item.block === id);
   if (slot) slot.count += 1;
+
   world.set(hit.x, hit.y, hit.z, AIR);
-  // Emit particle burst on break
-  emitParticleBurst(hit.x, hit.y, hit.z, '#aaf08f');
-  rebuildIsland();
+  rebuildIslandMesh();
   hud.setHotbar(HOTBAR, selected);
   sound.breakBlock();
+  emitParticleBurst(hit.x, hit.y, hit.z, '#aaf08f');
 }
 
 function placeBlock() {
@@ -213,7 +437,7 @@ function placeBlock() {
   if (player.intersectsBlock(x, y, z)) return;
   world.set(x, y, z, slot.block);
   slot.count -= 1;
-  rebuildIsland();
+  rebuildIslandMesh();
   hud.setHotbar(HOTBAR, selected);
   sound.placeBlock();
 }
@@ -224,34 +448,39 @@ function beginPlay() {
   hud.showGame();
   setMode('play');
   accumulator = 0;
-  // Place the Sun Shrine floating above the island, reachable by vine towers
-  // Position it at distance ~15 from center, at height 30
+
+  // Place the Sun Shrine floating above the island.
   const shrineDist = 15;
   const shrineAngle = Math.random() * Math.PI * 2;
   shrineX = Math.round(world.center.x + Math.cos(shrineAngle) * shrineDist);
   shrineZ = Math.round(world.center.z + Math.sin(shrineAngle) * shrineDist);
-  shrineY = world.topAt(shrineX, shrineZ) + 20; // float above terrain
-  // Place shrine platform (3x3 glowstone-like area)
+  const shrineBaseTop = world.topAt(shrineX, shrineZ);
+  shrineY = shrineBaseTop >= 0 ? shrineBaseTop + 20 : 20;
+
   for (let dx = -1; dx <= 1; dx += 1) {
     for (let dz = -1; dz <= 1; dz += 1) {
-      for (let dy = 0; dy <= 3; dy += 1) {
-        world.set(shrineX + dx, shrineY + dy, shrineZ + dz, SUNFRUIT); // use sunfruit as glowing platform
+      for (let dy = 0; dy <= 2; dy += 1) {
+        world.set(shrineX + dx, shrineY + dy, shrineZ + dz, SUNFRUIT_ID);
       }
     }
   }
-  // Add a central pillar of bark to the shrine
-  for (let dy = 0; dy <= 10; dy += 1) {
-    world.set(shrineX, shrineY + 4 + dy, shrineZ, BARK);
+  for (let dy = 0; dy <= 8; dy += 1) {
+    world.set(shrineX, shrineY + 3 + dy, shrineZ, BARK);
   }
-  // Activate shrine for interaction
+  world.set(shrineX, shrineY + 11, shrineZ, SUNFRUIT_ID);
   shrineActive = true;
-  
+
   canvas.requestPointerLock?.();
 }
 
-hud.onStart(beginPlay);
+hud.onStart(() => {
+  sound.start();
+  sound.titleMelody();
+  beginPlay();
+});
 hud.onResume(() => {
   sound.start();
+  sound.titleMelody();
   accumulator = 0;
   canvas.requestPointerLock?.();
 });
@@ -288,16 +517,15 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     selectSlot(Number(event.code.slice(5)) - 1);
   }
-  // E key: harvest Sunfruit when targeted
   if (event.code === 'KeyE') {
     const hit = targetedBlock();
-    if (hit && world.get(hit.x, hit.y, hit.z) === SUNFRUIT) {
-      sunfruitScore += 1;
-      hud.updateSunfruitScore(sunfruitScore);
-      sound.harvestFruit();
-      // Emit particle burst on harvest
-      emitParticleBurst(hit.x, hit.y, hit.z, '#f5ffa9');
-      world.set(hit.x, hit.y, hit.z, GRASS);
+    if (hit && world.get(hit.x, hit.y, hit.z) === SUNFRUIT_ID) {
+      if (harvestSunfruit(world, hit.x, hit.y, hit.z)) {
+        sunfruitScore += 1;
+        hud.updateSunfruitScore(sunfruitScore);
+        sound.harvestFruit();
+        emitParticleBurst(hit.x, hit.y, hit.z, '#f5ffa9');
+      }
     }
   }
 });
@@ -317,6 +545,8 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 });
+
+// ---- helpers ------------------------------------------------------------------------------------
 
 function updateHighlight() {
   if (mode !== 'play') {
@@ -345,187 +575,118 @@ function updateFootsteps(dt) {
   }
 }
 
-// Growth stage timer: advances plant stages every 20 seconds
+let stepTimer = 0;
+
 function updateGrowth(dt) {
   if (mode !== 'play') return;
   growthAccumulator += dt;
-  while (growthAccumulator >= GROWTH.stageDuration) {
-    // Advance any plant stages found in the world
-    for (let x = 0; x < world.sx; x += 1) {
-      for (let z = 0; z < world.sz; z += 1) {
-        const top = world.topAt(x, z);
-        if (top < 0) continue;
-        for (let y = top; y <= top + 4; y += 1) {
-          const id = world.get(x, y, z);
-          if (id >= PLANT_1 && id <= PLANT_4) {
-            const newId = id + 1;
-            world.set(x, y, z, newId);
-            // If we just advanced to PLANT_4 (Canopy), try to grow Sunfruit
-            if (newId === PLANT_4) {
-              // Check position for sunfruit placement
-              const skyY = y + 2;
-              if (skyY > 0 && world.get(x, skyY, z) === AIR) {
-                world.set(x, skyY, z, SUNFRUIT);
-                showMessage('Sunfruit ready!');
-              }
-            }
-          }
-        }
-      }
-    }
-    growthAccumulator -= GROWTH.stageDuration;
+  while (growthAccumulator >= GROWTH_INTERVAL) {
+    advanceAllPlants(world);
+    growthAccumulator -= GROWTH_INTERVAL;
   }
 }
 
-// Emit a particle burst at given world position
-function emitParticleBurst(x, y, z, colorHex) {
-  const key = colorHex;
-  if (!particleGeometries[key] || !particleMaterials[key]) return;
-  const geometry = particleGeometries[key];
-  const material = particleMaterials[key];
-  // Clone and offset position
-  const mesh = new THREE.Points(geometry, material);
-  mesh.position.set(x, y, z);
-  // Randomize particle start positions slightly
-  const attrs = geometry.attributes;
-  for (let i = 0; i < PARTICLE_COUNT; i++) {
-    const offset = i * 3;
-    mesh.geometry.attributes.position.array[offset] += (Math.random() - 0.5) * 0.1;
-    mesh.geometry.attributes.position.array[offset + 1] += (Math.random() - 0.5) * 0.1;
-    mesh.geometry.attributes.position.array[offset + 2] += (Math.random() - 0.5) * 0.1;
-  }
-  mesh.geometry.attributes.position.needsUpdate = true;
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  // Remove after short duration
-  setTimeout(() => { scene.remove(mesh); }, 200);
-}
-
-// On-screen messages (auto-remove after duration)
-let messageTimer = 0;
-let messageText = '';
-
-function showMessage(text, duration = 2000) {
-  hud.setMessage(text, duration);
-}\n
-// Blight: purple corruption that creeps inward one block every 30 seconds
 function updateBlight(dt) {
   if (mode !== 'play') return;
   blightAccumulator += dt;
-  while (blightAccumulator >= 30) {
-    // Blight creeps one block inward: increase progress toward island radius
-    blightProgress += 1;
-    if (blightProgress >= BLAIRD_RADIUS) {
-      blightProgress = BLAIRD_RADIUS; // cap at max
-      // Blight has reached 100% - trigger lose condition
-      checkLose('blight');
+  while (blightAccumulator >= BLIGHT_INTERVAL) {
+    if (blightProgress < WORLD.radius) {
+      blightProgress += 1;
+      if (blightProgress / WORLD.radius >= 0.5 && !blightWarned50) {
+        blightWarned50 = true;
+        hud.setMessage('Blight advancing: 50%');
+      }
+      if (blightProgress / WORLD.radius >= 0.8 && !blightWarned80) {
+        blightWarned80 = true;
+        hud.setMessage('Blight advancing: 80%');
+      }
+      applyBlightFront();
     }
-    // Warn at 50% and 80%
-    if (blightProgress >= BLAIRD_RADIUS * 0.5 && !blightWarned50) {
-      blightWarned50 = true;
-      showMessage('Blight advancing: 50%');
-    }
-    if (blightProgress >= BLAIRD_RADIUS * 0.8 && !blightWarned80) {
-      blightWarned80 = true;
-      showMessage('Blight advancing: 80%');
-    }
-    // Apply blight: crumble blocks at the current blight front
-    applyBlightFront();
-    blightAccumulator -= 30;
+    blightAccumulator -= BLIGHT_INTERVAL;
   }
 }
 
 function applyBlightFront() {
-  // Crumble blocks at the current blight progress radius
-  // For each column at (x, z) where distance from center corresponds to blightProgress,
-  // crumble the topmost solid block
   const centerX = world.center.x;
   const centerZ = world.center.z;
-  
-  // Walk the world grid and find blocks at the blight front
+  const target = blightProgress;
   for (let x = 0; x < world.sx; x += 1) {
     for (let z = 0; z < world.sz; z += 1) {
       const dx = x - centerX;
       const dz = z - centerZ;
       const distance = Math.hypot(dx, dz);
-      // Block is at blight front if distance is approximately blightProgress
-      if (Math.abs(distance - blightProgress) < 1.5) {
+      if (distance > target - 1.5 && distance <= target + 0.5) {
         const top = world.topAt(x, z);
-        if (top >= 0) {
-          // Crumble from the top down - remove the top solid block
-          for (let y = top; y >= 1; y -= 1) {
-            const id = world.get(x, y, z);
-            if (id !== AIR && id !== GRASS && id !== DIRT) {
-              // Darken then crumble: replace with air
-              world.set(x, y, z, AIR);
-              break; // only crumble one block per column per spread
-            }
+        if (top < 0) continue;
+        for (let y = top; y >= 1; y -= 1) {
+          const id = world.get(x, y, z);
+          if (id !== AIR && id !== GRASS && id !== DIRT) {
+            world.set(x, y, z, BLAIRD);
+            break;
           }
         }
       }
     }
   }
+  rebuildIslandMesh();
 }
 
-// Sun Shrine: a floating platform above the island, reachable by vine towers
 function checkShrineInteraction() {
   if (!shrineActive) return;
-  // Check if player is standing on the shrine
   const eye = player.eye();
-  const shrineRadius = 2; // shrine is a 4x4 platform at shrine position
   const dx = eye.x - shrineX;
   const dz = eye.z - shrineZ;
   const distance = Math.hypot(dx, dz);
-  if (distance < shrineRadius && eye.y > shrineY && eye.y < shrineY + 2) {
-    // Player is on the shrine - grant one bonus Sunfruit and deactivate
+  if (distance < 2.5 && eye.y > shrineY && eye.y < shrineY + 2) {
     sunfruitScore += 1;
     hud.updateSunfruitScore(sunfruitScore);
     sound.harvestFruit();
-    shrineActive = false; // once per game
-    showMessage('Shrine reached!');
-    // Check win condition after shrine bonus
+    shrineActive = false;
+    hud.setMessage('Shrine reached!');
     checkWin();
   }
 }
 
-// Win condition: collecting 5 Sunfruit shows win screen
 function checkWin() {
-  if (sunfruitScore >= sunfruitMax) {
+  if (sunfruitScore >= SUNFRUIT_TARGET) {
     setMode('win');
-    hud.showWinScreen(`The garden reaches the sun`, `Final time: ${Math.round(accumulator)}s`);
+    hud.showWinScreen('The garden reaches the sun', `Final time: ${Math.round(accumulator)}s`);
   }
 }
 
-// Lose condition: falling off island OR Blight reaching 100%
 function checkLose(reason) {
   setMode('lose');
-  hud.showLoseScreen(reason === 'blight' ? 'The blight has consumed the island' : 'You fell off the island');
+  hud.showLoseScreen(
+    reason === 'blight'
+      ? 'The blight has consumed the island'
+      : 'You fell off the island'
+  );
 }
 
-// Restart the world fully
 function restartWorld() {
-  // Recreate the world with the same seed
   world = createWorld(world.seed);
-  // Rebuild island mesh
-  island = buildIslandMesh(world);
+  scene.remove(island);
+  island.geometry.dispose();
+  island.material.dispose();
+  island.geometry = buildIslandMesh(world).geometry;
+  island.material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  island.geometry.computeBoundingSphere();
   scene.add(island);
-  // Reset game state
+
   sunfruitScore = 0;
   blightProgress = 0;
+  blightAccumulator = 0;
+  growthAccumulator = 0;
+  blightWarned50 = false;
+  blightWarned80 = false;
+  shrineActive = false;
+  shrineX = 0;
+  shrineY = 0;
+  shrineZ = 0;
   hud.updateSunfruitScore(0);
   hud.updateBlightProgress(0);
-  shrineActive = false;
-  // Reset player
   player.respawn();
-  // Remove any existing sunfruit
-  for (let x = 0; x < world.sx; x += 1) {
-    for (let z = 0; z < world.sz; z += 1) {
-      const y = world.topAt(x, z);
-      if (y >= 0 && world.get(x, y, z) === SUNFRUIT) {
-        world.set(x, y, z, GRASS);
-      }
-    }
-  }
+  hud.setHotbar(HOTBAR, selected);
 }
 
 function frame(now) {
@@ -554,193 +715,27 @@ function frame(now) {
       updateGrowth(STEP);
       updateBlight(STEP);
       checkShrineInteraction();
-      hud.updateBlightProgress(blightProgress / BLAIRD_RADIUS * 100);
+      hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
       accumulator -= STEP;
     }
     player.applyToCamera(camera);
     updateHighlight();
   }
 
+  clouds.position.x = (clouds.position.x + 0.04) % 280 - 140;
+  clouds.position.z = (clouds.position.z + 0.02) % 280 - 140;
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
 }
 
+// ---- entry point --------------------------------------------------------------------------------
+
 if (shot) {
-  // Set up world for screenshot (same seed every time)
-  world = createWorld(seed);
-  let island = buildIslandMesh(world);
-  scene.add(island);
-  // Configure player for static shot
-  player = createPlayer(world, canvas);
-  
-  // Handle different shot modes
-  if (shot === 'cover') {
-    // Dramatic low camera looking UP a mature vine tower
-    setMode('title');
-    hud.showTitle();
-    playTitleMelody();
-    // Advance all plants to max stage with Sunfruit
-    for (let x = 0; x < world.sx; x += 1) {
-      for (let z = 0; z < world.sz; z += 1) {
-        const top = world.topAt(x, z);
-        if (top < 0) continue;
-        for (let y = top; y <= top + 4; y += 1) {
-          world.set(x, y, z, PLANT_4); // Canopy
-        }
-        // Place Sunfruit above
-        if (world.get(x, top + 2, z) !== SUNFRUIT) {
-          world.set(x, top + 2, z, SUNFRUIT);
-        }
-      }
-    }
-    // Camera: low and looking up at center
-    const center = world.center;
-    camera.position.set(center.x, center.y + 8, center.z - 20);
-    camera.lookAt(center.x + 0.5, center.y + 2, center.z + 0.5);
-    // Add some plants near camera for foreground
-    for (let i = 0; i < 3; i++) {
-      const angle = (i / 3) * Math.PI * 2;
-      const dist = 8;
-      const px = Math.round(center.x + Math.cos(angle) * dist);
-      const pz = Math.round(center.z + Math.sin(angle) * dist);
-      const pt = world.topAt(px, pz);
-      if (pt >= 0) {
-        world.set(px, pt + 1, pz, PLANT_3); // Vine
-      }
-    }
-    // Blight ring at one edge
-    const blightAngle = Math.PI / 4;
-    const blightDist = WORLD.radius - 3;
-    const blightX = Math.round(center.x + Math.cos(blightAngle) * blightDist);
-    const blightZ = Math.round(center.z + Math.sin(blightAngle) * blightDist);
-    for (let dx = -2; dx <= 2; dx += 1) {
-      for (let dz = -2; dz <= 2; dz += 1) {
-        const bx = blightX + dx;
-        const bz = blightZ + dz;
-        const bt = world.topAt(bx, bz);
-        if (bt >= 0) {
-          for (let by = bt; by >= 1; by--) {
-            world.set(bx, by, bz, BLAIRD); // Dark purple corruption
-          }
-        }
-      }
-    }
-    // HUD should show SUNFRUIT 3/5
-    sunfruitScore = 3;
-    hud.updateSunfruitScore(sunfruitScore);
-    // Blight progress at 70%
-    blightProgress = Math.floor(WORLD.radius * 0.7);
-    hud.updateBlightProgress(70);
-    // Shrine active for display
-    shrineActive = true;
-    shrineX = center.x; shrineY = center.y + 30; shrineZ = center.z;
-  } else if (shot === 'grow') {
-    // 4 growth stages side by side
-    setMode('title');
-    hud.showTitle();
-    playTitleMelody();
-    const center = world.center;
-    // Create a row of plants showing all 4 stages
-    for (let i = 0; i < 4; i++) {
-      const x = Math.round(center.x - 12 + i * 8);
-      const z = Math.round(center.z);
-      const top = world.topAt(x, z);
-      if (top >= 0) {
-        world.set(x, top, z, PLANT_1 + i); // Stages 1-4
-        // Place Sunfruit on the last one
-        if (i === 3) {
-          world.set(x, top + 2, z, SUNFRUIT);
-        }
-      }
-    }
-    // Camera overview of the row
-    camera.position.set(center.x - 20, center.y + 15, center.z + 20);
-    camera.lookAt(center.x - 4, center.y + 2, center.z);
-    // Disable blight for grow shot
-    blightProgress = 0;
-    hud.updateBlightProgress(0);
-  } else if (shot === 'build') {
-    // Mining/building mid-action with hotbar
-    setMode('title');
-    hud.showTitle();
-    playTitleMelody();
-    const center = world.center;
-    // Simple island with some minable blocks around
-    // Camera positioned for building/hotbar shot
-    camera.position.set(center.x + 10, center.y + 12, center.z + 10);
-    camera.lookAt(center.x + 0.5, center.y + 2, center.z + 0.5);
-    // Place some blocks for mining demo
-    for (let x = -2; x <= 2; x++) {
-      for (let z = -2; z <= 2; z++) {
-        const wx = Math.round(center.x) + x;
-        const wz = Math.round(center.z) + z;
-        const wt = world.topAt(wx, wz);
-        if (wt >= 0 && world.get(wx, wt, wz) === DIRT) {
-          world.set(wx, wt, wz, AIR); // Open pit
-        }
-      }
-    }
-    // Show hotbar selected
-    sunfruitScore = 2;
-    hud.updateSunfruitScore(sunfruitScore);
-    blightProgress = 0;
-    hud.updateBlightProgress(0);
-    shrineActive = false;
-  } else if (shot === 'shrine') {
-    // Player standing at the Sun Shrine
-    setMode('title');
-    hud.showTitle();
-    playTitleMelody();
-    const center = world.center;
-    // Place shrine
-    shrineX = Math.round(center.x + 15);
-    shrineZ = Math.round(center.z);
-    shrineY = world.topAt(shrineX, shrineZ) + 20;
-    // Shrine platform
-    for (let dx = -1; dx <= 1; dx += 1) {
-      for (let dz = -1; dz <= 1; dz += 1) {
-        for (let dy = 0; dy <= 3; dy += 1) {
-          world.set(shrineX + dx, shrineY + dy, shrineZ + dz, SUNFRUIT);
-        }
-      }
-    }
-    // Central pillar
-    for (let dy = 0; dy <= 10; dy += 1) {
-      world.set(shrineX, shrineY + 4 + dy, shrineZ, BARK);
-    }
-    shrineActive = true;
-    // Player position on shrine
-    player.x = shrineX + 0.5;
-    player.y = shrineY + 1;
-    player.z = shrineZ + 0.5;
-    player.pitch = -0.2;
-    // Camera at shrine
-    camera.position.set(shrineX, shrineY + 15, shrineZ - 3);
-    camera.lookAt(shrineX + 0.5, shrineY + 1, shrineZ + 0.5);
-    // HUD shows SUNFRUIT count
-    sunfruitScore = 1;
-    hud.updateSunfruitScore(sunfruitScore);
-    blightProgress = 0;
-    hud.updateBlightProgress(0);
-  } else {
-    // Default: title screen
-    setMode('title');
-    hud.showTitle();
-    playTitleMelody();
-    const target = [world.center.x + 0.5, 14, world.center.z + 0.5];
-    camera.position.set(target[0] + 46, target[1] + 18, target[2] + 46);
-    camera.lookAt(target[0], target[1], target[2]);
-  }
-  
-  // Render twice for screenshot consistency
-  renderer.render(scene, camera);
-  requestAnimationFrame(() => {
-    renderer.render(scene, camera);
-    window.__shotReady = true;
-  });
+  setupShots();
+  sound.titleMelody();
 } else {
   hud.showTitle();
-  playTitleMelody();
+  sound.titleMelody();
   hud.onRestart(restartWorld);
   requestAnimationFrame(frame);
 }

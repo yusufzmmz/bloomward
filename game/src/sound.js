@@ -106,25 +106,60 @@ export function createSound() {
   return {
     start,
     stop,
-    /** A short crunch for a broken block. */
+    /**
+     * A short crunch for a broken block.
+     */
     breakBlock() {
       noiseBurst(0.12, 0.11, 900);
       tone(140, 0.16, 'triangle', 0.06, 90);
     },
-    /** A softer thud for a placed block. */
+    /**
+     * A softer thud for a placed block.
+     */
     placeBlock() {
       tone(220, 0.12, 'triangle', 0.07, 150);
       noiseBurst(0.05, 0.03, 500);
     },
-    /** A very quiet scuff for each step. */
+    /**
+     * A very quiet scuff for each step.
+     */
     footstep() {
       noiseBurst(0.07, 0.022, 420);
     },
 
-    /** A short happy sound for harvesting a Sunfruit. */
+    /**
+     * A short happy sound for harvesting a Sunfruit.
+     */
     harvestFruit() {
       tone(659, 0.15, 'sine', 0.08);
       tone(784, 0.15, 'sine', 0.08);
+    },
+
+    /**
+     * Title-screen melody: a short ascending arpeggio (C4-E4-G4-C5) with a gentle reverb tail.
+     * Safe to call any time; it no-ops when the audio context is not running.
+     */
+    titleMelody() {
+      if (!context) return;
+      const now = context.currentTime;
+      const notes = [
+        { freq: 261.63, start: 0 },     // C4
+        { freq: 329.63, start: 0.3 },   // E4
+        { freq: 392.00, start: 0.6 },   // G4
+        { freq: 523.25, start: 0.9 },   // C5
+      ];
+      for (const n of notes) {
+        const osc = context.createOscillator();
+        const env = context.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = n.freq;
+        env.gain.setValueAtTime(0.0, now + n.start);
+        env.gain.linearRampToValueAtTime(0.09, now + n.start + 0.03);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + n.start + 0.6);
+        osc.connect(env).connect(master);
+        osc.start(now + n.start);
+        osc.stop(now + n.start + 0.62);
+      }
     },
   };
 }

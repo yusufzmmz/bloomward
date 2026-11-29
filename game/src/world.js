@@ -11,11 +11,18 @@ export const DIRT = 2;
 export const STONE = 3;
 export const BARK = 4;
 export const LEAVES = 5;
-export const SEED = 6;\nexport const PLANT_1 = 7;\nexport const PLANT_2 = 8;\nexport const PLANT_3 = 9;\nexport const PLANT_4 = 10;\nexport const SUNFRUIT = 11;
+export const SEED = 6;
+export const PLANT_1 = 7;
+export const PLANT_2 = 8;
+export const PLANT_3 = 9;
+export const PLANT_4 = 10;
+export const SUNFRUIT = 11;
 
 export const WORLD = { sx: 48, sy: 40, sz: 48, radius: 21.5, surface: 22 };
 
-/** A tiny seeded PRNG (mulberry32): the same seed gives the same island. */
+/**
+ * A tiny seeded PRNG (mulberry32): the same seed gives the same island.
+ */
 function createRandom(seed) {
   let a = seed >>> 0;
   return function random() {
@@ -26,7 +33,9 @@ function createRandom(seed) {
   };
 }
 
-/** Smooth 2D value noise on a seeded permutation table: hills, coast wobble and underside. */
+/**
+ * Smooth 2D value noise on a seeded permutation table: hills, coast wobble and underside.
+ */
 function createNoise(random) {
   const perm = Array.from({ length: 256 }, (_, i) => i);
   for (let i = 255; i > 0; i -= 1) {
@@ -127,9 +136,8 @@ export function createWorld(seed) {
   // ---- grow the island's trees and bushes on the finished terrain -----------------------------
 
   plantVegetation(
-    { get, set, topAt, bottomAt, center, radius, sx, sz },
-    random,
-    { AIR, BARK, LEAVES },
+    { get, set, topAt, bottomAt, center, radius, sx, sz, AIR, BARK, LEAVES },
+    random
   );
 
   // The center is kept clear of plants during growth, so its surface is a safe first spawn.

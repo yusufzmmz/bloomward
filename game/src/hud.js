@@ -44,90 +44,101 @@ export function createHud() {
     });
   }
 
-  /** Update the sunfruit score display. */
-  updateSunfruitScore(score) {
-    const element = byId('sunfruit-score');
-    if (element) element.textContent = String(score);
-  }
-
-  /** Update the blight progress display (%). */
-  updateBlightProgress(percent) {
-    const element = byId('blight-percent');
-    if (element) element.textContent = String(Math.round(percent)) + '%';
-  }
-
-  /** Show a temporary on-screen message. */
-  setMessage(text, duration = 2000) {
-    const hud = byId('hud');
-    const existing = byId('hud-message');
-    if (existing) existing.remove();
-    const el = document.createElement('div');
-    el.id = 'hud-message';
-    el.className = 'hint';
-    el.textContent = text;
-    hud.insertBefore(el, hotbar);
-    // Auto-remove after duration
-    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, duration);
-  }
-
-  /** Show the win screen with message and final time. */
-  showWinScreen(message, time) {
-    const hud = byId('hud');
-    const overlay = byId('win-screen');
-    if (!overlay) {
-      const el = document.createElement('div');
-      el.id = 'win-screen';
-      el.className = 'overlay';
-      el.innerHTML = `
-        <h2>${message}</h2>
-        <p>Final time: ${time} seconds</p>
-        <button id="restart-button" class="start" type="button">Restart</button>
-        <p class="controls">WASD move · mouse look · space jump · LMB break · RMB place</p>
-      `;
-      hud.appendChild(el);
-    } else {
-      overlay.classList.remove('hidden');
-    }
-    overlay.classList.remove('hidden');
-    hud.classList.add('hidden');
-    highlight.visible = false;
-  }
-
-  /** Show the lose screen with message. */
-  showLoseScreen(message) {
-    const hud = byId('hud');
-    const overlay = byId('lose-screen');
-    if (!overlay) {
-      const el = document.createElement('div');
-      el.id = 'lose-screen';
-      el.className = 'overlay';
-      el.innerHTML = `
-        <h2>Game Over</h2>
-        <p>${message}</p>
-        <button id="restart-button" class="start" type="button">Restart</button>
-        <p class="controls">WASD move · mouse look · space jump · LMB break · RMB place</p>
-      `;
-      hud.appendChild(el);
-    } else {
-      overlay.classList.remove('hidden');
-    }
-    overlay.classList.remove('hidden');
-    hud.classList.add('hidden');
-    highlight.visible = false;
-  }
-
   return {
-    /** The title screen's Start button. */
+    /**
+     * Update the sunfruit score display. Reads the live element id "sunfruit-count".
+     */
+    updateSunfruitScore(score) {
+      const element = byId('sunfruit-count');
+      if (element) element.textContent = String(score);
+    },
+
+    /**
+     * Update the blight progress display (%). Reads the live element id "blight-percent".
+     */
+    updateBlightProgress(percent) {
+      const element = byId('blight-percent');
+      if (element) element.textContent = String(Math.round(percent));
+    },
+
+    /**
+     * Show a temporary on-screen message inside the HUD.
+     */
+    setMessage(text, duration = 2000) {
+      const hud = byId('hud');
+      const existing = byId('hud-message');
+      if (existing) existing.remove();
+      const el = document.createElement('div');
+      el.id = 'hud-message';
+      el.className = 'hint';
+      el.textContent = text;
+      hud.insertBefore(el, hotbar);
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, duration);
+    },
+
+    /**
+     * Show the win screen with message and final time.
+     */
+    showWinScreen(message, time) {
+      const hud = byId('hud');
+      let overlay = byId('win-screen');
+      if (!overlay) {
+        const el = document.createElement('div');
+        el.id = 'win-screen';
+        el.className = 'overlay';
+        el.innerHTML = `
+          <h2>${message}</h2>
+          <p>Final time: ${time} seconds</p>
+          <button id="restart-button" class="start" type="button">Restart</button>
+          <p class="controls">WASD move · mouse look · space jump · LMB break · RMB place</p>
+        `;
+        hud.appendChild(el);
+        overlay = el;
+      }
+      overlay.classList.remove('hidden');
+      hud.classList.add('hidden');
+    },
+
+    /**
+     * Show the lose screen with message.
+     */
+    showLoseScreen(message) {
+      const hud = byId('hud');
+      let overlay = byId('lose-screen');
+      if (!overlay) {
+        const el = document.createElement('div');
+        el.id = 'lose-screen';
+        el.className = 'overlay';
+        el.innerHTML = `
+          <h2>Game Over</h2>
+          <p>${message}</p>
+          <button id="restart-button" class="start" type="button">Restart</button>
+          <p class="controls">WASD move · mouse look · space jump · LMB break · RMB place</p>
+        `;
+        hud.appendChild(el);
+        overlay = el;
+      }
+      overlay.classList.remove('hidden');
+      hud.classList.add('hidden');
+    },
+
+    /**
+     * The title screen's Start button.
+     */
     onStart(handler) {
       byId('start-button').addEventListener('click', handler);
     },
 
-    /** The pause card. */
+    /**
+     * The pause card.
+     */
     onResume(handler) {
       pause.addEventListener('click', handler);
     },
 
-    /** Restart the game from the win/lose screen. */
+    /**
+     * Restart the game from the win/lose screen.
+     */
     onRestart(handler) {
       const button = byId('restart-button');
       if (button) button.addEventListener('click', handler);
@@ -165,7 +176,9 @@ export function createHud() {
       if (hint) hint.textContent = text;
     },
 
-    /** Rebuild or refresh the six inventory slots. */
+    /**
+     * Rebuild or refresh the six inventory slots.
+     */
     setHotbar(items, selected) {
       renderHotbar(items, selected);
     },
