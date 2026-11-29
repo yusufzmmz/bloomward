@@ -164,8 +164,8 @@ function applyWeather(name) {
     sun.intensity = 0.9;
     createSnowField();
   } else if (name === 'senja') {
-    setSky(0x3b2d5e, 0xff9a3c);
-    scene.fog = new THREE.Fog(0xe8906a, 100, 380);
+    setSky(0x2e2456, 0xffa64d);
+    scene.fog = new THREE.Fog(0xd98a68, 100, 380);
     sun.color.set(0xff7a2a);
     sun.intensity = 1.1;
   }
@@ -190,7 +190,7 @@ function createRainField() {
   const count = 700;
   const positions = new Float32Array(count * 6);
   const boxW = 44, boxH = 26, boxD = 44;
-  const cx = 24, cy = surfY, cz = 24;
+  const cx = 24, cy = world.topAt(24, 24), cz = 24;
 
   let idx = 0;
   for (let i = 0; i < count; i += 1) {
@@ -236,7 +236,7 @@ function createSnowField() {
   const count = 600;
   const positions = new Float32Array(count * 3);
   const boxW = 44, boxH = 26, boxD = 44;
-  const cx = 24, cy = surfY, cz = 24;
+  const cx = 24, cy = world.topAt(24, 24), cz = 24;
 
   for (let i = 0; i < count; i += 1) {
     positions[i * 3] = cx + (Math.random() - 0.5) * boxW;
@@ -487,6 +487,84 @@ function setupShots() {
 
     hud.updateSunfruitScore(1);
     hud.updateBlightProgress(0);
+  } else if (shot === 'win') {
+    // ---- VICTORY SHOT — senja weather, knight at the floating shrine ----
+    // Build the shrine ON the platform at (26, 24) using the game's own win-state mechanism.
+    const C = { x: 24, z: 24 };
+    const surfY = world.topAt(C.x, C.z);
+
+    // Flatten the platform: x in 16..32, z in 20..28.
+    for (let x = 16; x <= 32; x += 1) {
+      for (let z = 20; z <= 28; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        for (let y = top; y > surfY; y -= 1) {
+          world.set(x, y, z, AIR);
+        }
+        world.set(x, surfY, z, GRASS);
+      }
+    }
+
+    // Shrine staging assignments first, before world.set uses them.
+    shrineX = 26;
+    shrineZ = 24;
+    shrineY = surfY + 1;
+    shrineActive = true;
+
+    // Shrine at (26, 24): 3x3 SUNFRUIT_ID platform at surfY + 1 (the game's lit shrine).
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dz = -1; dz <= 1; dz += 1) {
+        world.set(shrineX + dx, shrineY, shrineZ + dz, SUNFRUIT_ID);
+      }
+    }
+    // BARK pillar at (26, surfY + 2 .. surfY + 8, 24).
+    for (let dy = 2; dy <= 8; dy += 1) {
+      world.set(shrineX, surfY + dy, shrineZ, BARK);
+    }
+    // One SUNFRUIT_ID on top at surfY + 9.
+    world.set(shrineX, surfY + 9, shrineZ, SUNFRUIT_ID);
+
+    // Knight stands on the shrine platform facing the shrine, poseNeutral.
+    const winKnight = createCharacter();
+    winKnight.name = 'gardener';
+    winKnight.position.set(shrineX, shrineY + 1, shrineZ + 0.5);
+    winKnight.rotation.y = 0;
+    poseNeutral(winKnight);
+    winKnight.scale.setScalar(1.0);
+    scene.add(winKnight);
+
+    // Camera frames the knight and the lit shrine together from about 7 blocks away.
+    camera.position.set(shrineX + 7, shrineY + 4.5, shrineZ + 7);
+    camera.lookAt(shrineX, shrineY + 4, shrineZ);
+    camera.fov = 45;
+    camera.updateProjectionMatrix();
+    currentFov = 45;
+
+    applyWeather('senja');
+
+    // Trigger the game's own win state: sunfruitScore >= SUNFRUIT_TARGET.
+    sunfruitScore = SUNFRUIT_TARGET;
+    blightProgress = 0;
+    hud.updateSunfruitScore(sunfruitScore);
+    hud.updateBlightProgress(0);
+
+    // Show the win banner/overlay if the game shows one when the player wins.
+    hud.showWinScreen('The garden reaches the sun', 'Victory');
+
+    sunfruitScore = SUNFRUIT_TARGET;
+    blightProgress = 0;
+    blightAccumulator = 0;
+    growthAccumulator = 0;
+    blightWarned50 = false;
+    blightWarned80 = false;
+
+    shrineActive = true;
+    shrineX = 26;
+    shrineY = surfY + 1;
+    shrineZ = 24;
+    hud.hideTitle();
+    hud.showGame();
+    hud.hidePause();
   } else if (shot === 'title') {
     stageCover();
     const C = { x: 24, z: 24 };
@@ -572,17 +650,17 @@ function stageBattle() {
 
   applyWeather('hujan');
 
-  // HUD stakes: Sunfruit 2, Blight 40%.
-  sunfruitScore = 2;
-  blightProgress = Math.round(WORLD.radius * 0.4);
+  // HUD stakes: Sunfruit 4, Blight 80%.
+  sunfruitScore = 4;
+  blightProgress = Math.round(WORLD.radius * 0.8);
   hud.updateSunfruitScore(sunfruitScore);
   hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
 
   // In this shot ONLY, show just the SUNBLADE slot, centred.
   hud.showSunbladeOnly();
 
-  sunfruitScore = 2;
-  blightProgress = Math.round(WORLD.radius * 0.4);
+  sunfruitScore = 4;
+  blightProgress = Math.round(WORLD.radius * 0.8);
   blightAccumulator = 0;
   growthAccumulator = 0;
   blightWarned50 = false;
@@ -667,6 +745,10 @@ function stageShrine() {
   // Shrine is built above in setupShots; nothing extra needed here.
 }
 
+function stageWin() {
+  // Victory shot is staged above in setupShots; nothing extra needed here.
+}
+
 function stageBersama() {
   // ---- clear ONLY the platform rectangle x16..32, z20..28 (plus flatten it) ----
   const C = { x: 24, z: 24 };
@@ -700,7 +782,7 @@ function stageBersama() {
   knight.scale.setScalar(1.3);
   scene.add(knight);
 
-  const husk = createHusk('dark');
+  const husk = createHusk('moss');
   husk.name = 'husk';
   const huskX = 25;
   const huskZ = 24;
@@ -710,9 +792,9 @@ function stageBersama() {
   husk.scale.setScalar(1.3);
   scene.add(husk);
 
-  // Camera at (24, surfY + 2.0, 31), lookAt (24, surfY + 1.3, 24), fov 45.
-  camera.position.set(24, surfY + 2.0, 31);
-  camera.lookAt(24, surfY + 1.3, 24);
+  // Camera at (24, surfY + 1.7, 33), lookAt (24, surfY + 1.15, 24), fov 45.
+  camera.position.set(24, surfY + 1.7, 33);
+  camera.lookAt(24, surfY + 1.15, 24);
   camera.fov = 45;
   camera.updateProjectionMatrix();
   currentFov = 45;

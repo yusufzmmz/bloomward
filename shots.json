@@ -12,7 +12,7 @@
     "query": "?shot=battle&seed=7"
   },
   {
-    "name": "04-title.png",
-    "query": "?shot=title&seed=7"
+    "name": "04-win.png",
+    "query": "?shot=win&seed=7"
   }
 ]
