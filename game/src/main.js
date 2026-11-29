@@ -26,6 +26,31 @@ const STEP = 1 / 60;
 const TITLE_FOV = 55;
 const PLAY_FOV = 70;
 
+// WebAudio title-screen melody (a few notes, no external files)
+const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+let titleMusicPlaying = false;
+function playTitleNote(frequency, duration) {
+  const oscillator = audioContext.createOscillator();
+  const gainNode = audioContext.createGain();
+  oscillator.type = 'sine';
+  oscillator.frequency.value = frequency;
+  gainNode.gain.value = 0.1;
+  oscillator.connect(gainNode);
+  gainNode.connect(audioContext.destination);
+  oscillator.start();
+  setTimeout(() => { oscillator.stop(); }, duration);
+}
+function playTitleMelody() {
+  if (titleMusicPlaying) return;
+  titleMusicPlaying = true;
+  // Simple ascending arpeggio for title screen
+  playTitleNote(261, 200); // C4
+  setTimeout(() => { playTitleNote(329, 200); }, 300); // E4
+  setTimeout(() => { playTitleNote(392, 200); }, 600); // G4
+  setTimeout(() => { playTitleNote(523, 400); }, 1000); // C5
+  setTimeout(() => { titleMusicPlaying = false; }, 1400);
+}
+
 const canvas = document.getElementById('game');
 const hud = createHud();
 const sound = createSound();
@@ -71,6 +96,44 @@ const HOTBAR = [
   { name: 'Leaf', block: LEAVES, color: '#3f7f3a', count: 16 },
   { name: 'Seed', block: SEED, color: '#b08a3a', count: 12 },
 ];
+// Simple particle system for break/harvest bursts
+const PARTICLE_COUNT = 12;
+const particleGeometries = {};
+const particleMaterials = {};
+function initParticles() {
+  for (const color of ['#aaf08f', '#f5ffa9', '#ff6b6b', '#4ecdc4']) {
+    const key = color;
+    const geometry = new THREE.BufferGeometry();
+    const vertices = new Float32Array(PARTICLE_COUNT * 3);
+    const colors = new Float32Array(PARTICLE_COUNT * 3);
+    const sizes = new Float32Array(PARTICLE_COUNT);
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const angle = (i / PARTICLE_COUNT) * Math.PI * 2;
+      const velocity = 0.5 + Math.random() * 0.5;
+      vertices[i * 3] = Math.cos(angle) * velocity;
+      vertices[i * 3 + 1] = Math.random() * 0.5;
+      vertices[i * 3 + 2] = Math.sin(angle) * velocity;
+      const hue = parseInt(color.slice(1), 16) / 255;
+      colors[i * 3] = hue; // simplified per-particle color
+      colors[i * 3 + 1] = hue;
+      colors[i * 3 + 2] = hue;
+      sizes[i] = 0.1 + Math.random() * 0.2;
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+    const material = new THREE.PointsMaterial({ 
+      vertexColors: true, 
+      transparent: true, 
+      opacity: 0.8,
+      size: 0.15,
+      blending: THREE.AdditiveBlending
+    });
+    particleGeometries[key] = geometry;
+    particleMaterials[key] = material;
+  }
+}
+initParticles();
 let selected = 0;
 let stepTimer = 0;
 let sunfruitScore = 0;
@@ -82,6 +145,8 @@ let shrineActive = false; // whether the sun shrine has been claimed
 let shrineX = 0;
 let shrineY = 0;
 let shrineZ = 0;
+let blightWarned50 = false;
+let blightWarned80 = false;
 
 hud.setHotbar(HOTBAR, selected);
 hud.updateBlightProgress(0);
@@ -129,6 +194,8 @@ function breakBlock() {
   const slot = HOTBAR.find((item) => item.block === id);
   if (slot) slot.count += 1;
   world.set(hit.x, hit.y, hit.z, AIR);
+  // Emit particle burst on break
+  emitParticleBurst(hit.x, hit.y, hit.z, '#aaf08f');
   rebuildIsland();
   hud.setHotbar(HOTBAR, selected);
   sound.breakBlock();
@@ -228,6 +295,8 @@ window.addEventListener('keydown', (event) => {
       sunfruitScore += 1;
       hud.updateSunfruitScore(sunfruitScore);
       sound.harvestFruit();
+      // Emit particle burst on harvest
+      emitParticleBurst(hit.x, hit.y, hit.z, '#f5ffa9');
       world.set(hit.x, hit.y, hit.z, GRASS);
     }
   }
@@ -297,6 +366,7 @@ function updateGrowth(dt) {
               const skyY = y + 2;
               if (skyY > 0 && world.get(x, skyY, z) === AIR) {
                 world.set(x, skyY, z, SUNFRUIT);
+                showMessage('Sunfruit ready!');
               }
             }
           }
@@ -307,6 +377,37 @@ function updateGrowth(dt) {
   }
 }
 
+// Emit a particle burst at given world position
+function emitParticleBurst(x, y, z, colorHex) {
+  const key = colorHex;
+  if (!particleGeometries[key] || !particleMaterials[key]) return;
+  const geometry = particleGeometries[key];
+  const material = particleMaterials[key];
+  // Clone and offset position
+  const mesh = new THREE.Points(geometry, material);
+  mesh.position.set(x, y, z);
+  // Randomize particle start positions slightly
+  const attrs = geometry.attributes;
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const offset = i * 3;
+    mesh.geometry.attributes.position.array[offset] += (Math.random() - 0.5) * 0.1;
+    mesh.geometry.attributes.position.array[offset + 1] += (Math.random() - 0.5) * 0.1;
+    mesh.geometry.attributes.position.array[offset + 2] += (Math.random() - 0.5) * 0.1;
+  }
+  mesh.geometry.attributes.position.needsUpdate = true;
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  // Remove after short duration
+  setTimeout(() => { scene.remove(mesh); }, 200);
+}
+
+// On-screen messages (auto-remove after duration)
+let messageTimer = 0;
+let messageText = '';
+
+function showMessage(text, duration = 2000) {
+  hud.setMessage(text, duration);
+}\n
 // Blight: purple corruption that creeps inward one block every 30 seconds
 function updateBlight(dt) {
   if (mode !== 'play') return;
@@ -318,6 +419,15 @@ function updateBlight(dt) {
       blightProgress = BLAIRD_RADIUS; // cap at max
       // Blight has reached 100% - trigger lose condition
       checkLose('blight');
+    }
+    // Warn at 50% and 80%
+    if (blightProgress >= BLAIRD_RADIUS * 0.5 && !blightWarned50) {
+      blightWarned50 = true;
+      showMessage('Blight advancing: 50%');
+    }
+    if (blightProgress >= BLAIRD_RADIUS * 0.8 && !blightWarned80) {
+      blightWarned80 = true;
+      showMessage('Blight advancing: 80%');
     }
     // Apply blight: crumble blocks at the current blight front
     applyBlightFront();
@@ -372,6 +482,7 @@ function checkShrineInteraction() {
     hud.updateSunfruitScore(sunfruitScore);
     sound.harvestFruit();
     shrineActive = false; // once per game
+    showMessage('Shrine reached!');
     // Check win condition after shrine bonus
     checkWin();
   }
@@ -458,6 +569,7 @@ if (shot) {
   // The screenshot hook paints a staged title or play frame without starting the interactive loop.
   setMode('title');
   hud.showTitle();
+  playTitleMelody();
   const target = [world.center.x + 0.5, 14, world.center.z + 0.5];
   camera.position.set(target[0] + 46, target[1] + 18, target[2] + 46);
   camera.lookAt(target[0], target[1], target[2]);
@@ -469,6 +581,7 @@ if (shot) {
   });
 } else {
   hud.showTitle();
+  playTitleMelody();
   hud.onRestart(restartWorld);
   requestAnimationFrame(frame);
 }

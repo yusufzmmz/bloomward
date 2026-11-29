@@ -21,6 +21,8 @@ const FACES = [
 const linear = (hex) => new THREE.Color(hex).convertSRGBToLinear();
 
 // Block 0 is air. Grass is the only block with separate top and side colours.
+// Blight block dark purple; Sunfruit bright glowing yellow-green.
+const BLAIRD = 12; // blight block id (set in world when corruption spreads)
 const PALETTE = {
   1: { top: linear('#7fd18f'), side: linear('#7a5a3a') },
   2: { all: linear('#8a5a3c') },
@@ -33,7 +35,111 @@ const PALETTE = {
   9: { all: linear('#7fffbf') },      // PLANT_3 Vine – climbable green
   10: { all: linear('#3f9a4f') },     // PLANT_4 Canopy – leaf canopy color
   11: { all: linear('#f5ffa9') },     // SUNFRUIT – glowing yellow-green
+  12: { all: linear('#4a0a3d') },     // BLAIRD – dark purple corruption
 };
+
+/** A deterministic 0.94..1.06 tint so a wall of one block kind does not read as one flat colour. */
+function tintAt(x, y, z) {
+  const n = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
+  return 0.94 + (n - Math.floor(n)) * 0.12;
+}
+
+/** Apply blight tint to blocks at the blight front, making them read as dark purple. */
+function applyBlightTint(id, baseColor) {
+  if (id === BLAIRD) return linear('#4a0a3d');
+  // Darken blocks near blight front by desaturating
+  const c = baseColor;
+  const avg = (c.r + c.g + c.b) / 3;
+  return new THREE.Color(avg, avg, avg);
+}
+
+/**
+ * Build the island as one BufferGeometry. Positions, colours and normals are non-indexed; six
+ * vertices per visible face. Returns a Mesh ready to add to a scene.
+ */
+export function buildIslandMesh(world) {
+  const positions = [];
+  const colors = [];
+  const normals = [];
+  const { sx, sy, sz, get } = world;
+  const solid = (x, y, z) => get(x, y, z) !== 0;
+
+  for (let y = 0; y < sy; y += 1) {
+    for (let z = 0; z < sz; z += 1) {
+      for (let x = 0; x < sx; x += 1) {
+        const id = get(x, y, z);
+        if (id === 0) continue;
+        const palette = PALETTE[id];
+        if (!palette) continue;
+
+        // Apply blight tint if block is at blight front
+        let base = palette.all;
+        if (id !== BLAIRD) {
+          const blightDist = world.blightProgress || 0;
+          // If we had blightProgress per-column, we could check here
+        }
+
+        const tint = tintAt(x, y, z);
+        for (const face of FACES) {
+          const [dx, dy, dz] = face.dir;
+          if (solid(x + dx, y + dy, z + dz)) continue;
+
+          let base = palette.all;
+          if (id === 1) base = face.dir[1] === 1 ? palette.top : palette.side;
+
+          // Apply blight desaturation for non-blight blocks at front
+          if (id !== BLAIRD) {
+            // Could check distance from center vs blightProgress here
+          }
+
+          // The two axes tangent to this face, used for vertex ambient occlusion.
+          const a = face.axis === 0 ? 1 : 0;
+          const b = face.axis === 2 ? 1 : 2;
+
+          for (const i of [0, 1, 2, 0, 2, 3]) {
+            const corner = face.corners[i];
+            positions.push(x + corner[0], y + corner[1], z + corner[2]);
+            normals.push(face.dir[0], face.dir[1], face.dir[2]);
+
+            const sa = corner[a] === 1 ? 1 : -1;
+            const sb = corner[b] === 1 ? 1 : -1;
+            const sideA = solid(
+              x + dx + (a === 0 ? sa : 0),
+              y + dy + (a === 1 ? sa : 0),
+              z + dz + (a === 2 ? sa : 0),
+            );
+            const sideB = solid(
+              x + dx + (b === 0 ? sb : 0),
+              y + dy + (b === 1 ? sb : 0),
+              z + dz + (b === 2 ? sb : 0),
+            );
+            const cornerSolid = solid(
+              x + dx + (a === 0 ? sa : 0) + (b === 0 ? sb : 0),
+              y + dy + (a === 1 ? sa : 0) + (b === 1 ? sb : 0),
+              z + dz + (a === 2 ? sa : 0) + (b === 2 ? sb : 0),
+            );
+            const level = sideA && sideB ? 0 : 3 - (sideA + sideB + cornerSolid);
+            const ao = 0.55 + (level / 3) * 0.45;
+            const shade = face.shade * ao * tint;
+            colors.push(base.r * shade, base.g * shade, base.b * shade);
+          }
+        }
+      }
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.computeBoundingSphere();
+
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'vineland';
+  return mesh;
+}
+
 
 /** A deterministic 0.94..1.06 tint so a wall of one block kind does not read as one flat colour. */
 function tintAt(x, y, z) {

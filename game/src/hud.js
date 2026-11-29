@@ -56,6 +56,20 @@ export function createHud() {
     if (element) element.textContent = String(Math.round(percent)) + '%';
   }
 
+  /** Show a temporary on-screen message. */
+  setMessage(text, duration = 2000) {
+    const hud = byId('hud');
+    const existing = byId('hud-message');
+    if (existing) existing.remove();
+    const el = document.createElement('div');
+    el.id = 'hud-message';
+    el.className = 'hint';
+    el.textContent = text;
+    hud.insertBefore(el, hotbar);
+    // Auto-remove after duration
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, duration);
+  }
+
   /** Show the win screen with message and final time. */
   showWinScreen(message, time) {
     const hud = byId('hud');
