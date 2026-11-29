@@ -1,7 +1,7 @@
-// VINEWARD's world data and terrain generation. One small floating island fills a 48 x 48 voxel
+// VINEWARD's world data and terrain generation. One small floating island in a 48x48 voxel
 // footprint: a heightmapped disc of grass over dirt over stone, tapering underneath to a rounded
-// point so it reads as a floating rock. A seeded value-noise field makes the hills, the irregular
-// coast and the underside; every seed produces the same island, which keeps screenshots repeatable.
+// point. A seeded value-noise field makes the hills, the irregular coast and the underside; every
+// seed gives the same island. The file also owns the voxel raycast used by mining and building.
 
 import { plantVegetation } from './growth.js';
 
@@ -11,22 +11,22 @@ export const DIRT = 2;
 export const STONE = 3;
 export const BARK = 4;
 export const LEAVES = 5;
+export const SEED = 6;
 
-export const WORLD = { sx: 48, sy: 40, sz: 48, radius: 21.5, surface: 21 };
+export const WORLD = { sx: 48, sy: 40, sz: 48, radius: 21.5, surface: 22 };
 
 /** A tiny seeded PRNG (mulberry32): the same seed gives the same island. */
 function createRandom(seed) {
   let a = seed >>> 0;
   return function random() {
     a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
 
-/** Smooth 2D value noise on a seeded permutation table: hills, coast wobble and underside shape. */
+/** Smooth 2D value noise on a seeded permutation table: hills, coast wobble and underside. */
 function createNoise(random) {
   const perm = Array.from({ length: 256 }, (_, i) => i);
   for (let i = 255; i > 0; i -= 1) {
@@ -68,8 +68,8 @@ function createNoise(random) {
  * Create a VINEWARD island from `seed`.
  *
  * The returned object owns the flat Uint8Array and every accessor the rest of the game needs:
- * get/set, isSolid for collision, topAt/bottomAt for the surface and underside, plus the player's
- * safe spawn at the island's center.
+ * get/set, isSolid for collision, topAt/bottomAt for the surface and underside, inside for bounds,
+ * and the player's safe spawn at the island's center.
  */
 export function createWorld(seed) {
   const { sx, sy, sz, radius, surface } = WORLD;
@@ -88,41 +88,33 @@ export function createWorld(seed) {
   const topAt = (x, z) => (x >= 0 && z >= 0 && x < sx && z < sz ? tops[x + z * sx] : -1);
   const bottomAt = (x, z) => (x >= 0 && z >= 0 && x < sx && z < sz ? bottoms[x + z * sx] : -1);
 
+  // ---- the floating disc: heightmap hills, a wobbled coast, a tapering underside ---------------
+
   const random = createRandom(seed);
   const noise = createNoise(random);
-
-  // ---- the floating disc: heightmap top, tapering underside, layered soil and stone -----------
-
   for (let z = 0; z < sz; z += 1) {
     for (let x = 0; x < sx; x += 1) {
       const dx = x - center.x;
       const dz = z - center.z;
       const distance = Math.hypot(dx, dz);
 
-      // The coast is not a perfect circle: low-frequency noise wobbles the edge.
       const coast = noise.fbm(x * 0.08 + 31.7, z * 0.08 + 12.3, 3);
       const edge = radius * (0.82 + 0.26 * coast);
       if (distance > edge) continue;
-
       const r = distance / edge;
 
-      // Rolling hills plus one off-center ridge, flattened toward the rim.
-      const hills = (noise.fbm(x * 0.075 + 4.1, z * 0.075 + 9.7, 4) - 0.5) * 7.2;
-      const ridge = Math.exp(-((x - center.x - 7) ** 2 + (z - center.z + 5) ** 2) / 145) * 3.2;
-      const rim = Math.pow(r, 2.8) * 2.8;
-      const top = Math.round(surface + hills + ridge - rim);
-
-      // The underside is deepest at the middle and thins to a rim, like a hanging rock.
+      const hills = (noise.fbm(x * 0.075 + 13.7, z * 0.075 + 4.2, 4) - 0.5) * 7;
+      const ridge = Math.exp(-((x - center.x - 7) ** 2 + (z - center.z + 5) ** 2) / 145) * 3.5;
+      const top = Math.round(surface + hills + ridge - Math.pow(r, 2.5) * 2.5);
       const thickness =
         2 +
         11.5 *
           Math.pow(1 - r, 1.35) *
-          (0.72 + 0.56 * noise.fbm(x * 0.12 + 51, z * 0.12 + 17, 2));
+          (0.72 + 0.56 * noise.fbm(x * 0.12 + 50, z * 0.12 + 20, 2));
       const bottom = Math.max(1, Math.round(top - thickness));
 
       tops[x + z * sx] = top;
       bottoms[x + z * sx] = bottom;
-
       for (let y = top; y >= bottom; y -= 1) {
         let id = STONE;
         if (y === top) id = GRASS;
@@ -166,5 +158,52 @@ export function createWorld(seed) {
     isSolid,
     topAt,
     bottomAt,
+    inside,
   };
+}
+
+/**
+ * Walk a ray through the voxel grid and return the first solid block it meets.
+ * The hit includes the outward face normal so the caller can place against that face.
+ * Returns null when the ray reaches `maxDistance` without a hit.
+ */
+export function raycastVoxel(world, origin, direction, maxDistance = 5.5) {
+  const length = Math.hypot(direction.x, direction.y, direction.z);
+  if (length < 1e-6) return null;
+  const ux = direction.x / length;
+  const uy = direction.y / length;
+  const uz = direction.z / length;
+  const step = 0.02;
+  let last = null;
+
+  for (let t = 0; t <= maxDistance; t += step) {
+    const x = origin.x + ux * t;
+    const y = origin.y + uy * t;
+    const z = origin.z + uz * t;
+    const bx = Math.floor(x);
+    const by = Math.floor(y);
+    const bz = Math.floor(z);
+
+    if (last && last.x === bx && last.y === by && last.z === bz) continue;
+    if (world.isSolid(bx, by, bz)) {
+      // The entry face is the face whose boundary is closest to the hit point.
+      const fx = x - bx;
+      const fy = y - by;
+      const fz = z - bz;
+      const distances = [fx, 1 - fx, fy, 1 - fy, fz, 1 - fz];
+      const closest = distances.indexOf(Math.min(...distances));
+      let nx = 0;
+      let ny = 0;
+      let nz = 0;
+      if (closest === 0) nx = -1;
+      else if (closest === 1) nx = 1;
+      else if (closest === 2) ny = -1;
+      else if (closest === 3) ny = 1;
+      else if (closest === 4) nz = -1;
+      else nz = 1;
+      return { x: bx, y: by, z: bz, nx, ny, nz, distance: t };
+    }
+    last = { x: bx, y: by, z: bz };
+  }
+  return null;
 }

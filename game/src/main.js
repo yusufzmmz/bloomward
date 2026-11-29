@@ -1,12 +1,23 @@
-// VINEWARD's boot and one loop. The title camera orbits the floating island; Start hands the camera
-// to the player and captures the mouse. Physics runs in fixed 1/60 s steps, while the renderer paints
-// whatever the current mode shows.
+// VINEWARD's boot and one loop: title orbit, first-person play, pause, and the mining/building
+// layer on top. The world is a voxel grid; a ray from the camera finds the targeted block, a thin
+// wireframe shows it, and clicks break or place against the face that was hit.
 //
-// ?seed=N fixes the island. Without it, the island is different on every visit.
+// ?seed=N fixes the world. ?shot=start|play|end (with &seed=N) stages a scene and paints it twice
+// for a screenshot, setting window.__shotReady when the frame is ready.
 
 import * as THREE from '../vendor/three.module.min.js';
-import { createWorld } from './world.js';
-import { buildIslandMesh, createSkyDome } from './render.js';
+import {
+  AIR,
+  BARK,
+  DIRT,
+  GRASS,
+  LEAVES,
+  SEED,
+  STONE,
+  createWorld,
+  raycastVoxel,
+} from './world.js';
+import { buildIslandMesh, createBlockHighlight, createSkyDome } from './render.js';
 import { createPlayer } from './player.js';
 import { createHud } from './hud.js';
 import { createSound } from './sound.js';
@@ -20,56 +31,121 @@ const hud = createHud();
 const sound = createSound();
 
 const params = new URLSearchParams(window.location.search);
+const shot = params.get('shot');
 const parsedSeed = Number.parseInt(params.get('seed') ?? '', 10);
 const seed = Number.isInteger(parsedSeed) ? parsedSeed : Math.floor(Math.random() * 4294967296);
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.setClearColor(0x082426, 1);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xa9e6d7, 55, 175);
+scene.fog = new THREE.Fog(0x9fd9c9, 55, 190);
 
-const camera = new THREE.PerspectiveCamera(TITLE_FOV, window.innerWidth / window.innerHeight, 0.1, 500);
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 500);
 camera.rotation.order = 'YXZ';
 
 const sky = createSkyDome();
 scene.add(sky);
 
 const world = createWorld(seed);
-const island = buildIslandMesh(world);
+let island = buildIslandMesh(world);
 scene.add(island);
 
-const hemisphere = new THREE.HemisphereLight(0xc9fff0, 0x2e5c57, 1.35);
-scene.add(hemisphere);
-const dawn = new THREE.DirectionalLight(0xffe6c4, 1.65);
-dawn.position.set(-46, 40, -80);
-scene.add(dawn);
-const ambient = new THREE.AmbientLight(0x8fe0cf, 0.28);
-scene.add(ambient);
+const highlight = createBlockHighlight();
+scene.add(highlight);
+
+const sun = new THREE.DirectionalLight(0xffe6c0, 1.35);
+sun.position.set(-38, 56, -72);
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0x9fe0d0, 0.65));
 
 const player = createPlayer(world, canvas);
 
+const HOTBAR = [
+  { name: 'Grass', block: GRASS, color: '#5f9e4a', count: 24 },
+  { name: 'Dirt', block: DIRT, color: '#8a5b34', count: 24 },
+  { name: 'Stone', block: STONE, color: '#6d7b7f', count: 24 },
+  { name: 'Wood', block: BARK, color: '#6a4528', count: 16 },
+  { name: 'Leaf', block: LEAVES, color: '#3f7f3a', count: 16 },
+  { name: 'Seed', block: SEED, color: '#b08a3a', count: 12 },
+];
+let selected = 0;
+let stepTimer = 0;
+
+hud.setHotbar(HOTBAR, selected);
+
 let mode = 'title';
-let orbit = 0.45;
+let orbit = 0.65;
 let accumulator = 0;
 let last = performance.now();
 let currentFov = TITLE_FOV;
 
-function setFov(next) {
-  if (currentFov === next) return;
-  currentFov = next;
-  camera.fov = next;
+function setMode(next) {
+  mode = next;
+  if (next !== 'play') highlight.visible = false;
+}
+
+function setFov(value) {
+  if (value === currentFov) return;
+  currentFov = value;
+  camera.fov = value;
   camera.updateProjectionMatrix();
+}
+
+function rebuildIsland() {
+  scene.remove(island);
+  island.geometry.dispose();
+  island.material.dispose();
+  island = buildIslandMesh(world);
+  scene.add(island);
+}
+
+function selectSlot(index) {
+  selected = ((index % HOTBAR.length) + HOTBAR.length) % HOTBAR.length;
+  hud.setHotbar(HOTBAR, selected);
+}
+
+function targetedBlock() {
+  return raycastVoxel(world, player.eye(), player.lookDirection(), player.reach);
+}
+
+function breakBlock() {
+  const hit = targetedBlock();
+  if (!hit) return;
+  const id = world.get(hit.x, hit.y, hit.z);
+  if (id === AIR) return;
+  const slot = HOTBAR.find((item) => item.block === id);
+  if (slot) slot.count += 1;
+  world.set(hit.x, hit.y, hit.z, AIR);
+  rebuildIsland();
+  hud.setHotbar(HOTBAR, selected);
+  sound.breakBlock();
+}
+
+function placeBlock() {
+  const hit = targetedBlock();
+  if (!hit) return;
+  const slot = HOTBAR[selected];
+  if (!slot || slot.count <= 0) return;
+  const x = hit.x + hit.nx;
+  const y = hit.y + hit.ny;
+  const z = hit.z + hit.nz;
+  if (!world.inside(x, y, z) || world.isSolid(x, y, z)) return;
+  if (player.intersectsBlock(x, y, z)) return;
+  world.set(x, y, z, slot.block);
+  slot.count -= 1;
+  rebuildIsland();
+  hud.setHotbar(HOTBAR, selected);
+  sound.placeBlock();
 }
 
 function beginPlay() {
   sound.start();
   hud.hideTitle();
   hud.showGame();
-  mode = 'play';
+  setMode('play');
   accumulator = 0;
   canvas.requestPointerLock?.();
 }
@@ -77,27 +153,53 @@ function beginPlay() {
 hud.onStart(beginPlay);
 hud.onResume(() => {
   sound.start();
+  accumulator = 0;
   canvas.requestPointerLock?.();
 });
 
-// Pointer lock is the whole mouse-look contract: locked means play, lost means pause.
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement === canvas) {
+  const locked = document.pointerLockElement === canvas;
+  if (locked) {
     hud.hideTitle();
     hud.hidePause();
     hud.showGame();
-    mode = 'play';
+    setMode('play');
     accumulator = 0;
   } else if (mode === 'play') {
-    mode = 'paused';
+    setMode('paused');
     hud.showPause();
   }
 });
 
-// If a browser refuses the first capture, a click on the world asks again.
 canvas.addEventListener('click', () => {
   if (mode === 'play' && document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
 });
+
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+canvas.addEventListener('mousedown', (event) => {
+  if (mode !== 'play' || document.pointerLockElement !== canvas) return;
+  if (event.button === 0) breakBlock();
+  if (event.button === 2) placeBlock();
+});
+
+window.addEventListener('keydown', (event) => {
+  if (mode !== 'play') return;
+  if (/^Digit[1-6]$/.test(event.code)) {
+    event.preventDefault();
+    selectSlot(Number(event.code.slice(5)) - 1);
+  }
+});
+
+window.addEventListener(
+  'wheel',
+  (event) => {
+    if (mode !== 'play' || event.deltaY === 0) return;
+    event.preventDefault();
+    selectSlot(selected + (event.deltaY > 0 ? 1 : -1));
+  },
+  { passive: false },
+);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -105,37 +207,80 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 });
 
+function updateHighlight() {
+  if (mode !== 'play') {
+    highlight.visible = false;
+    return;
+  }
+  const hit = targetedBlock();
+  if (!hit) {
+    highlight.visible = false;
+    return;
+  }
+  highlight.visible = true;
+  highlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+}
+
+function updateFootsteps(dt) {
+  const speed = Math.hypot(player.state.vx, player.state.vz);
+  if (player.state.onGround && speed > 0.9) {
+    stepTimer -= dt;
+    if (stepTimer <= 0) {
+      sound.footstep();
+      stepTimer = 0.34;
+    }
+  } else {
+    stepTimer = 0;
+  }
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min((now - last) / 1000, 0.1);
+  const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
 
   if (mode === 'title') {
-    // A slow, breathing orbit that sometimes shows the underside and sometimes the hills.
-    orbit += dt * 0.055;
-    const radius = 43;
-    const height = 25 + Math.sin(orbit * 0.8) * 5.5;
-    camera.position.set(
-      world.center.x + Math.cos(orbit) * radius,
-      height,
-      world.center.z + Math.sin(orbit) * radius,
-    );
-    camera.lookAt(world.center.x, 16.8, world.center.z);
+    orbit += dt * 0.09;
     setFov(TITLE_FOV);
+    const target = [world.center.x + 0.5, 14, world.center.z + 0.5];
+    const angle = orbit;
+    camera.position.set(
+      target[0] + Math.cos(angle) * 46,
+      target[1] + 18 + Math.sin(angle * 0.6) * 2.5,
+      target[2] + Math.sin(angle) * 46,
+    );
+    camera.lookAt(target[0], target[1], target[2]);
+    highlight.visible = false;
   } else if (mode === 'play') {
-    accumulator = Math.min(accumulator + dt, 0.12);
+    setFov(PLAY_FOV);
+    accumulator += dt;
     while (accumulator >= STEP) {
       player.update(STEP);
+      updateFootsteps(STEP);
       accumulator -= STEP;
     }
     player.applyToCamera(camera);
-    setFov(PLAY_FOV);
+    updateHighlight();
   }
 
-  // The sky sphere is centered on the eye, so the gradient and sun stay put while the player moves.
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
 }
 
-hud.showTitle();
-requestAnimationFrame(frame);
+if (shot) {
+  // The screenshot hook paints a staged title or play frame without starting the interactive loop.
+  setMode('title');
+  hud.showTitle();
+  const target = [world.center.x + 0.5, 14, world.center.z + 0.5];
+  camera.position.set(target[0] + 46, target[1] + 18, target[2] + 46);
+  camera.lookAt(target[0], target[1], target[2]);
+  sky.position.copy(camera.position);
+  renderer.render(scene, camera);
+  requestAnimationFrame(() => {
+    renderer.render(scene, camera);
+    window.__shotReady = true;
+  });
+} else {
+  hud.showTitle();
+  requestAnimationFrame(frame);
+}

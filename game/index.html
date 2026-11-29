@@ -116,10 +116,63 @@
     background: rgba(232, 255, 247, 0.86);
     box-shadow: 0 0 0 1px rgba(4, 27, 26, 0.32), 0 0 12px rgba(150, 255, 220, 0.45);
   }
+  .hotbar {
+    position: absolute;
+    left: 50%;
+    bottom: 42px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid rgba(190, 255, 229, 0.28);
+    background: rgba(4, 22, 22, 0.58);
+    backdrop-filter: blur(5px);
+  }
+  .slot {
+    position: relative;
+    width: 66px;
+    height: 58px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: 1px solid rgba(190, 255, 229, 0.22);
+    background: rgba(8, 36, 34, 0.55);
+    color: rgba(226, 255, 244, 0.78);
+  }
+  .slot.selected {
+    border-color: rgba(220, 255, 242, 0.95);
+    background: rgba(36, 130, 112, 0.55);
+    box-shadow: 0 0 12px rgba(120, 255, 214, 0.28);
+  }
+  .slot-key {
+    position: absolute;
+    left: 4px;
+    top: 2px;
+    font-size: 9px;
+    color: rgba(226, 255, 244, 0.45);
+  }
+  .slot-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    border: 1px solid rgba(0, 0, 0, 0.25);
+  }
+  .slot-name {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .slot-count {
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    color: rgba(226, 255, 244, 0.9);
+  }
   .hint {
     position: absolute;
     left: 50%;
-    bottom: 22px;
+    bottom: 14px;
     transform: translateX(-50%);
     font-size: 11px;
     letter-spacing: 0.18em;
@@ -169,7 +222,7 @@
   <p class="subtitle">dawn on the mint sea</p>
   <div class="rule"></div>
   <button id="start-button" class="start" type="button">Start</button>
-  <p class="controls">WASD to move · mouse to look · space to jump</p>
+  <p class="controls">WASD move · mouse look · space jump · LMB break · RMB place</p>
 </div>
 
 <div id="pause-screen" class="overlay hidden">
@@ -180,7 +233,8 @@
 <div id="hud" class="hidden">
   <div class="crosshair"></div>
   <div class="brand">VINEWARD</div>
-  <div class="hint">WASD move · mouse look · space jump</div>
+  <div id="hotbar" class="hotbar"></div>
+  <div class="hint">WASD move · mouse look · space jump · LMB break · RMB place · 1-6 / wheel select</div>
 </div>
 
 <script type="module" src="./src/main.js"></script>

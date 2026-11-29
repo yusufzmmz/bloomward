@@ -1,5 +1,5 @@
-// The page's overlays: the title card, the pause card and the small in-game HUD. The markup lives
-// in index.html; this module only shows, hides and updates it, so the game loop never touches the DOM.
+// The page's overlays: title, pause, the small in-game HUD and the six-slot hotbar. The markup
+// lives in index.html; this module only shows and updates the DOM, so the game loop never touches it.
 
 const byId = (id) => document.getElementById(id);
 
@@ -8,16 +8,51 @@ export function createHud() {
   const pause = byId('pause-screen');
   const hud = byId('hud');
   const hint = hud.querySelector('.hint');
+  const hotbar = byId('hotbar');
+  let slotNodes = [];
+
+  function buildSlots(items) {
+    if (!hotbar) return;
+    hotbar.innerHTML = '';
+    slotNodes = items.map((item, index) => {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      slot.innerHTML = `
+        <span class="slot-key">${index + 1}</span>
+        <span class="slot-swatch" style="background:${item.color}"></span>
+        <span class="slot-name">${item.name}</span>
+        <span class="slot-count">0</span>
+      `;
+      hotbar.appendChild(slot);
+      return slot;
+    });
+  }
+
+  function renderHotbar(items, selected) {
+    if (!hotbar) return;
+    if (slotNodes.length !== items.length) buildSlots(items);
+    items.forEach((item, index) => {
+      const slot = slotNodes[index];
+      if (!slot) return;
+      slot.classList.toggle('selected', index === selected);
+      const swatch = slot.querySelector('.slot-swatch');
+      const name = slot.querySelector('.slot-name');
+      const count = slot.querySelector('.slot-count');
+      if (swatch) swatch.style.background = item.color;
+      if (name) name.textContent = item.name;
+      if (count) count.textContent = String(item.count);
+    });
+  }
 
   return {
-    /** Run `fn` when the title screen's Start button is pressed. */
-    onStart(fn) {
-      byId('start-button').addEventListener('click', fn);
+    /** The title screen's Start button. */
+    onStart(handler) {
+      byId('start-button').addEventListener('click', handler);
     },
 
-    /** Run `fn` when the pause card is clicked. */
-    onResume(fn) {
-      pause.addEventListener('click', fn);
+    /** The pause card. */
+    onResume(handler) {
+      pause.addEventListener('click', handler);
     },
 
     showTitle() {
@@ -40,14 +75,21 @@ export function createHud() {
 
     showGame() {
       hud.classList.remove('hidden');
+      if (hotbar) hotbar.classList.remove('hidden');
     },
 
     hideGame() {
       hud.classList.add('hidden');
+      if (hotbar) hotbar.classList.add('hidden');
     },
 
     setHint(text) {
       if (hint) hint.textContent = text;
+    },
+
+    /** Rebuild or refresh the six inventory slots. */
+    setHotbar(items, selected) {
+      renderHotbar(items, selected);
     },
   };
 }

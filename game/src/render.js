@@ -27,6 +27,7 @@ const PALETTE = {
   3: { all: linear('#72848a') },
   4: { all: linear('#6b4a32') },
   5: { all: linear('#4f9a6a') },
+  6: { all: linear('#7a8f3a') },
 };
 
 /** A deterministic 0.94..1.06 tint so a wall of one block kind does not read as one flat colour. */
@@ -166,4 +167,16 @@ export function createSkyDome() {
   mesh.frustumCulled = false;
   mesh.renderOrder = -1;
   return mesh;
+}
+
+/**
+ * A thin mint wireframe box used to show the block under the crosshair.
+ */
+export function createBlockHighlight() {
+  const geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
+  const material = new THREE.LineBasicMaterial({ color: 0xb9ffe6, transparent: true, opacity: 0.95 });
+  const lines = new THREE.LineSegments(geometry, material);
+  lines.name = 'block-highlight';
+  lines.visible = false;
+  return lines;
 }

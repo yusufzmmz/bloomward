@@ -11,6 +11,7 @@ const BODY = {
   gravity: 26,
   maxFall: 32,
   stepHeight: 1.02,
+  reach: 5.5,
   sensitivity: 0.0022,
   pitchLimit: 1.45,
 };
@@ -178,5 +179,32 @@ export function createPlayer(world, canvas, spawn = world.spawn) {
     camera.position.set(state.x, state.y + BODY.eye + state.bob, state.z);
   }
 
-  return { state, update, applyToCamera, respawn, collides };
+  /** The eye position used by both the camera and the voxel raycast. */
+  function eye() {
+    return { x: state.x, y: state.y + BODY.eye + state.bob, z: state.z };
+  }
+
+  /** The unit view direction for the current yaw and pitch. */
+  function lookDirection() {
+    const cp = Math.cos(state.pitch);
+    return {
+      x: -Math.sin(state.yaw) * cp,
+      y: Math.sin(state.pitch),
+      z: -Math.cos(state.yaw) * cp,
+    };
+  }
+
+  /** Whether a voxel would overlap the player's body. Used to refuse placing inside yourself. */
+  function intersectsBlock(x, y, z) {
+    return (
+      state.x + HALF > x &&
+      state.x - HALF < x + 1 &&
+      state.y + BODY.height > y &&
+      state.y < y + 1 &&
+      state.z + HALF > z &&
+      state.z - HALF < z + 1
+    );
+  }
+
+  return { state, update, applyToCamera, respawn, collides, eye, lookDirection, intersectsBlock, reach: BODY.reach };
 }

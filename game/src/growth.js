@@ -2,6 +2,8 @@
 // the living layer on top of it. Trees are bark trunks with lumpy leaf crowns; bushes are low leaf
 // mounds. Both are placed on flat, open grass so they read clearly from the first-person camera.
 
+const PLANTING = { trees: 9, bushes: 16, treeSpacing: 5.4, bushSpacing: 2.8 };
+
 /**
  * Plant trees and bushes into `world`.
  *
@@ -17,7 +19,7 @@ export function plantVegetation(world, random, blocks) {
   // ---- trees: a handful of tall, open-grown trees spread across the island -------------------
 
   let attempts = 0;
-  while (trees.length < 9 && attempts < 900) {
+  while (trees.length < PLANTING.trees && attempts < 900) {
     attempts += 1;
     const angle = random() * Math.PI * 2;
     const distance = radius * (0.12 + random() * 0.58);
@@ -66,7 +68,7 @@ export function plantVegetation(world, random, blocks) {
 
   let placed = 0;
   attempts = 0;
-  while (placed < 16 && attempts < 700) {
+  while (placed < PLANTING.bushes && attempts < 700) {
     attempts += 1;
     const angle = random() * Math.PI * 2;
     const distance = radius * (0.18 + random() * 0.64);
