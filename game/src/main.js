@@ -74,9 +74,17 @@ const HOTBAR = [
 let selected = 0;
 let stepTimer = 0;
 let sunfruitScore = 0;
-let growthAccumulator = 0;
+let sunfruitMax = 5;
+let blightProgress = 0; // 0 = no blight, increases toward island radius
+let blightAccumulator = 0; // ticks since blight started spreading
+const BLAIRD_RADIUS = WORLD.radius; // blight starts at edge and creeps inward
+let shrineActive = false; // whether the sun shrine has been claimed
+let shrineX = 0;
+let shrineY = 0;
+let shrineZ = 0;
 
 hud.setHotbar(HOTBAR, selected);
+hud.updateBlightProgress(0);
 
 let mode = 'title';
 let orbit = 0.65;
@@ -149,6 +157,28 @@ function beginPlay() {
   hud.showGame();
   setMode('play');
   accumulator = 0;
+  // Place the Sun Shrine floating above the island, reachable by vine towers
+  // Position it at distance ~15 from center, at height 30
+  const shrineDist = 15;
+  const shrineAngle = Math.random() * Math.PI * 2;
+  shrineX = Math.round(world.center.x + Math.cos(shrineAngle) * shrineDist);
+  shrineZ = Math.round(world.center.z + Math.sin(shrineAngle) * shrineDist);
+  shrineY = world.topAt(shrineX, shrineZ) + 20; // float above terrain
+  // Place shrine platform (3x3 glowstone-like area)
+  for (let dx = -1; dx <= 1; dx += 1) {
+    for (let dz = -1; dz <= 1; dz += 1) {
+      for (let dy = 0; dy <= 3; dy += 1) {
+        world.set(shrineX + dx, shrineY + dy, shrineZ + dz, SUNFRUIT); // use sunfruit as glowing platform
+      }
+    }
+  }
+  // Add a central pillar of bark to the shrine
+  for (let dy = 0; dy <= 10; dy += 1) {
+    world.set(shrineX, shrineY + 4 + dy, shrineZ, BARK);
+  }
+  // Activate shrine for interaction
+  shrineActive = true;
+  
   canvas.requestPointerLock?.();
 }
 
@@ -277,6 +307,116 @@ function updateGrowth(dt) {
   }
 }
 
+// Blight: purple corruption that creeps inward one block every 30 seconds
+function updateBlight(dt) {
+  if (mode !== 'play') return;
+  blightAccumulator += dt;
+  while (blightAccumulator >= 30) {
+    // Blight creeps one block inward: increase progress toward island radius
+    blightProgress += 1;
+    if (blightProgress >= BLAIRD_RADIUS) {
+      blightProgress = BLAIRD_RADIUS; // cap at max
+      // Blight has reached 100% - trigger lose condition
+      checkLose('blight');
+    }
+    // Apply blight: crumble blocks at the current blight front
+    applyBlightFront();
+    blightAccumulator -= 30;
+  }
+}
+
+function applyBlightFront() {
+  // Crumble blocks at the current blight progress radius
+  // For each column at (x, z) where distance from center corresponds to blightProgress,
+  // crumble the topmost solid block
+  const centerX = world.center.x;
+  const centerZ = world.center.z;
+  
+  // Walk the world grid and find blocks at the blight front
+  for (let x = 0; x < world.sx; x += 1) {
+    for (let z = 0; z < world.sz; z += 1) {
+      const dx = x - centerX;
+      const dz = z - centerZ;
+      const distance = Math.hypot(dx, dz);
+      // Block is at blight front if distance is approximately blightProgress
+      if (Math.abs(distance - blightProgress) < 1.5) {
+        const top = world.topAt(x, z);
+        if (top >= 0) {
+          // Crumble from the top down - remove the top solid block
+          for (let y = top; y >= 1; y -= 1) {
+            const id = world.get(x, y, z);
+            if (id !== AIR && id !== GRASS && id !== DIRT) {
+              // Darken then crumble: replace with air
+              world.set(x, y, z, AIR);
+              break; // only crumble one block per column per spread
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// Sun Shrine: a floating platform above the island, reachable by vine towers
+function checkShrineInteraction() {
+  if (!shrineActive) return;
+  // Check if player is standing on the shrine
+  const eye = player.eye();
+  const shrineRadius = 2; // shrine is a 4x4 platform at shrine position
+  const dx = eye.x - shrineX;
+  const dz = eye.z - shrineZ;
+  const distance = Math.hypot(dx, dz);
+  if (distance < shrineRadius && eye.y > shrineY && eye.y < shrineY + 2) {
+    // Player is on the shrine - grant one bonus Sunfruit and deactivate
+    sunfruitScore += 1;
+    hud.updateSunfruitScore(sunfruitScore);
+    sound.harvestFruit();
+    shrineActive = false; // once per game
+    // Check win condition after shrine bonus
+    checkWin();
+  }
+}
+
+// Win condition: collecting 5 Sunfruit shows win screen
+function checkWin() {
+  if (sunfruitScore >= sunfruitMax) {
+    setMode('win');
+    hud.showWinScreen(`The garden reaches the sun`, `Final time: ${Math.round(accumulator)}s`);
+  }
+}
+
+// Lose condition: falling off island OR Blight reaching 100%
+function checkLose(reason) {
+  setMode('lose');
+  hud.showLoseScreen(reason === 'blight' ? 'The blight has consumed the island' : 'You fell off the island');
+}
+
+// Restart the world fully
+function restartWorld() {
+  // Recreate the world with the same seed
+  world = createWorld(world.seed);
+  // Rebuild island mesh
+  island = buildIslandMesh(world);
+  scene.add(island);
+  // Reset game state
+  sunfruitScore = 0;
+  blightProgress = 0;
+  hud.updateSunfruitScore(0);
+  hud.updateBlightProgress(0);
+  shrineActive = false;
+  // Reset player
+  player.respawn();
+  // Remove any existing sunfruit
+  for (let x = 0; x < world.sx; x += 1) {
+    for (let z = 0; z < world.sz; z += 1) {
+      const y = world.topAt(x, z);
+      if (y >= 0 && world.get(x, y, z) === SUNFRUIT) {
+        world.set(x, y, z, GRASS);
+      }
+    }
+  }
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - last) / 1000, 0.25);
@@ -301,6 +441,9 @@ function frame(now) {
       player.update(STEP);
       updateFootsteps(STEP);
       updateGrowth(STEP);
+      updateBlight(STEP);
+      checkShrineInteraction();
+      hud.updateBlightProgress(blightProgress / BLAIRD_RADIUS * 100);
       accumulator -= STEP;
     }
     player.applyToCamera(camera);
@@ -326,5 +469,6 @@ if (shot) {
   });
 } else {
   hud.showTitle();
+  hud.onRestart(restartWorld);
   requestAnimationFrame(frame);
 }

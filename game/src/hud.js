@@ -50,6 +50,58 @@ export function createHud() {
     if (element) element.textContent = String(score);
   }
 
+  /** Update the blight progress display (%). */
+  updateBlightProgress(percent) {
+    const element = byId('blight-percent');
+    if (element) element.textContent = String(Math.round(percent)) + '%';
+  }
+
+  /** Show the win screen with message and final time. */
+  showWinScreen(message, time) {
+    const hud = byId('hud');
+    const overlay = byId('win-screen');
+    if (!overlay) {
+      const el = document.createElement('div');
+      el.id = 'win-screen';
+      el.className = 'overlay';
+      el.innerHTML = `
+        <h2>${message}</h2>
+        <p>Final time: ${time} seconds</p>
+        <button id="restart-button" class="start" type="button">Restart</button>
+        <p class="controls">WASD move · mouse look · space jump · LMB break · RMB place</p>
+      `;
+      hud.appendChild(el);
+    } else {
+      overlay.classList.remove('hidden');
+    }
+    overlay.classList.remove('hidden');
+    hud.classList.add('hidden');
+    highlight.visible = false;
+  }
+
+  /** Show the lose screen with message. */
+  showLoseScreen(message) {
+    const hud = byId('hud');
+    const overlay = byId('lose-screen');
+    if (!overlay) {
+      const el = document.createElement('div');
+      el.id = 'lose-screen';
+      el.className = 'overlay';
+      el.innerHTML = `
+        <h2>Game Over</h2>
+        <p>${message}</p>
+        <button id="restart-button" class="start" type="button">Restart</button>
+        <p class="controls">WASD move · mouse look · space jump · LMB break · RMB place</p>
+      `;
+      hud.appendChild(el);
+    } else {
+      overlay.classList.remove('hidden');
+    }
+    overlay.classList.remove('hidden');
+    hud.classList.add('hidden');
+    highlight.visible = false;
+  }
+
   return {
     /** The title screen's Start button. */
     onStart(handler) {
@@ -59,6 +111,12 @@ export function createHud() {
     /** The pause card. */
     onResume(handler) {
       pause.addEventListener('click', handler);
+    },
+
+    /** Restart the game from the win/lose screen. */
+    onRestart(handler) {
+      const button = byId('restart-button');
+      if (button) button.addEventListener('click', handler);
     },
 
     showTitle() {
