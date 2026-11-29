@@ -11,12 +11,21 @@ const BODY_DARK = new THREE.Color(0x2a1828);
 const EYE = new THREE.Color(0xc89bff);
 const VINE = new THREE.Color(0x2f2426);
 
-/** Construct a Blight Husk and return it. The husk is roughly the knight's height. */
-export function createHusk() {
+// Moss variant palette: green body, darker green vines, amber glowing eyes.
+const MOSS_BODY = new THREE.Color(0x5a8a3a);
+const MOSS_BODY_DARK = new THREE.Color(0x3a5a28);
+const MOSS_EYE = new THREE.Color(0xffb02e);
+const MOSS_VINE = new THREE.Color(0x2a4a1a);
+
+/** Construct a Blight Husk and return it. The husk is roughly the knight's height.
+ * variant: 'dark' (default) — current design; 'moss' — moss-green vine brute. */
+export function createHusk(variant) {
   const group = new THREE.Group();
 
+  const isMoss = variant === 'moss';
+
   // ---- body ------------------------------------------------------------------------------------
-  const bodyMat = new THREE.MeshStandardMaterial({ color: BODY, roughness: 0.95 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: isMoss ? MOSS_BODY : BODY, roughness: 0.95 });
   const bodyGeo = new THREE.BoxGeometry(0.55, 1.0, 0.4);
   const body = new THREE.Mesh(bodyGeo, bodyMat);
   body.position.set(0, 1.0, 0);
@@ -24,7 +33,7 @@ export function createHusk() {
   group.add(body);
 
   // Hunched shoulders: two forward-tilted boxes on top of the body.
-  const shoulderMat = new THREE.MeshStandardMaterial({ color: BODY_DARK, roughness: 0.95 });
+  const shoulderMat = new THREE.MeshStandardMaterial({ color: isMoss ? MOSS_BODY_DARK : BODY_DARK, roughness: 0.95 });
   const shoulderGeo = new THREE.BoxGeometry(0.3, 0.28, 0.3);
   const leftShoulder = new THREE.Mesh(shoulderGeo, shoulderMat);
   leftShoulder.position.set(-0.32, 1.5, 0.08);
@@ -41,7 +50,7 @@ export function createHusk() {
   // ---- arms ------------------------------------------------------------------------------------
   // Too-long arms: longer than a normal humanoid, hanging down past the body.
   const armGeo = new THREE.BoxGeometry(0.14, 1.05, 0.14);
-  const armMat = new THREE.MeshStandardMaterial({ color: BODY_DARK, roughness: 0.95 });
+  const armMat = new THREE.MeshStandardMaterial({ color: isMoss ? MOSS_BODY_DARK : BODY_DARK, roughness: 0.95 });
 
   const leftArm = new THREE.Mesh(armGeo, armMat);
   leftArm.position.set(-0.42, 1.1, 0.02);
@@ -54,7 +63,7 @@ export function createHusk() {
   group.add(rightArm);
 
   // Dry vine strands on the back: a small cluster of thin boxes.
-  const vineMat = new THREE.MeshStandardMaterial({ color: VINE, roughness: 1.0 });
+  const vineMat = new THREE.MeshStandardMaterial({ color: isMoss ? MOSS_VINE : VINE, roughness: 1.0 });
   const vineGeo = new THREE.BoxGeometry(0.05, 0.5, 0.05);
   for (let i = 0; i < 5; i += 1) {
     const vine = new THREE.Mesh(vineGeo, vineMat);
@@ -74,9 +83,9 @@ export function createHusk() {
   head.name = 'head';
   group.add(head);
 
-  // Two glowing violet eyes on the front of the head.
+  // Two glowing eyes on the front of the head.
   const eyeGeo = new THREE.BoxGeometry(0.05, 0.07, 0.02);
-  const eyeMat = new THREE.MeshBasicMaterial({ color: EYE });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: isMoss ? MOSS_EYE : EYE });
   const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
   leftEye.position.set(-0.09, 1.72, 0.295);
   leftEye.name = 'left-eye';

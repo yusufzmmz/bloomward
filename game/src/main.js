@@ -29,7 +29,9 @@ import {
   buildIslandMesh,
   createBlockHighlight,
   createClouds,
+  createSea,
   createSkyDome,
+  setSky,
 } from './render.js';
 import { createCharacter, poseMining, poseNeutral, poseSwing } from './character.js';
 import { createHusk, updateHusk } from './creatures.js';
@@ -75,11 +77,13 @@ renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x9fd9c9, 55, 190);
+scene.fog = new THREE.Fog(0xcfeaf5, 55, 190);
 
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 500);
 camera.rotation.order = 'YXZ';
 
+const sea = createSea();
+scene.add(sea);
 const sky = createSkyDome();
 scene.add(sky);
 
@@ -89,7 +93,7 @@ scene.add(clouds);
 const highlight = createBlockHighlight();
 scene.add(highlight);
 
-const sun = new THREE.DirectionalLight(0xffe6c0, 1.35);
+const sun = new THREE.DirectionalLight(0xffffff, 1.35);
 sun.position.set(-38, 56, -72);
 scene.add(sun);
 scene.add(AMBIENT);
@@ -141,6 +145,120 @@ hud.updateBlightProgress(0);
 
 // ---- shot staging --------------------------------------------------------------------------------
 
+function applyWeather(name) {
+  if (name === 'cerah') {
+    setSky(0x2f7fe0, 0xcfeaf5);
+    scene.fog = new THREE.Fog(0xcfeaf5, 120, 400);
+    sun.color.set(0xffffff);
+    sun.intensity = 1.35;
+  } else if (name === 'hujan') {
+    setSky(0x3a4a5c, 0x8fa5b5);
+    scene.fog = new THREE.Fog(0x8fa5b5, 60, 220);
+    sun.color.set(0x6a7a8a);
+    sun.intensity = 0.45;
+    createRainField();
+  } else if (name === 'salju') {
+    setSky(0x7fa8c8, 0xeef4f8);
+    scene.fog = new THREE.Fog(0xeef4f8, 50, 200);
+    sun.color.set(0xf0f4f8);
+    sun.intensity = 0.9;
+    createSnowField();
+  } else if (name === 'senja') {
+    setSky(0x3b2d5e, 0xff9a3c);
+    scene.fog = new THREE.Fog(0xe8906a, 100, 380);
+    sun.color.set(0xff7a2a);
+    sun.intensity = 1.1;
+  }
+}
+
+let rainField = null;
+let snowField = null;
+
+function createRainField() {
+  if (rainField) {
+    scene.remove(rainField);
+    rainField.geometry.dispose();
+    rainField.material.dispose();
+  }
+  if (snowField) {
+    scene.remove(snowField);
+    snowField.geometry.dispose();
+    snowField.material.dispose();
+  }
+  snowField = null;
+
+  const count = 700;
+  const positions = new Float32Array(count * 6);
+  const boxW = 44, boxH = 26, boxD = 44;
+  const cx = 24, cy = surfY, cz = 24;
+
+  let idx = 0;
+  for (let i = 0; i < count; i += 1) {
+    const x = cx + (Math.random() - 0.5) * boxW;
+    const z = cz + (Math.random() - 0.5) * boxD;
+    const yBase = cy - boxH / 2 + Math.random() * boxH;
+    const len = 0.4 + Math.random() * 0.3;
+    positions[idx++] = x;
+    positions[idx++] = yBase;
+    positions[idx++] = z;
+    positions[idx++] = x;
+    positions[idx++] = yBase + len;
+    positions[idx++] = z;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.LineBasicMaterial({
+    color: 0xd8eaff,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false,
+  });
+  rainField = new THREE.LineSegments(geometry, material);
+  rainField.name = 'rain';
+  rainField.renderOrder = -1;
+  scene.add(rainField);
+}
+
+function createSnowField() {
+  if (snowField) {
+    scene.remove(snowField);
+    snowField.geometry.dispose();
+    snowField.material.dispose();
+  }
+  if (rainField) {
+    scene.remove(rainField);
+    rainField.geometry.dispose();
+    rainField.material.dispose();
+  }
+  rainField = null;
+
+  const count = 600;
+  const positions = new Float32Array(count * 3);
+  const boxW = 44, boxH = 26, boxD = 44;
+  const cx = 24, cy = surfY, cz = 24;
+
+  for (let i = 0; i < count; i += 1) {
+    positions[i * 3] = cx + (Math.random() - 0.5) * boxW;
+    positions[i * 3 + 1] = cy - boxH / 2 + Math.random() * boxH;
+    positions[i * 3 + 2] = cz + (Math.random() - 0.5) * boxD;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 0.35,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  });
+  snowField = new THREE.Points(geometry, material);
+  snowField.name = 'snow';
+  snowField.renderOrder = -1;
+  scene.add(snowField);
+}
+
 function setupShots() {
   // Shot mode: hide the title, show the game HUD, and rebuild the world from the fixed seed.
   hud.hideTitle();
@@ -159,6 +277,8 @@ function setupShots() {
     stageBuild();
   } else if (shot === 'shrine') {
     stageShrine();
+  } else if (shot === 'bersama') {
+    stageBersama();
   }
 
   // ---- build the island mesh AFTER all staging mutations ----------------------------------
@@ -175,6 +295,12 @@ function setupShots() {
   gardener.name = 'gardener';
   scene.add(gardener);
   player.model = gardener;
+
+  // In shot mode, set pixel ratio to 2 and enable antialiasing if available.
+  if (shot) {
+    renderer.setPixelRatio(2);
+    if (renderer.setPixelRatio) renderer.setPixelRatio(2);
+  }
 
   if (shot === 'cover') {
     // ---- ROBUST COVER STAGING ----
@@ -203,8 +329,7 @@ function setupShots() {
     camera.updateProjectionMatrix();
     currentFov = 50;
 
-    // Replace scene fog for shot mode so framed scenes are not fogged out.
-    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
+    applyWeather('cerah');
 
     // HUD staged: Sunfruit 3, Blight 70%.
     sunfruitScore = 3;
@@ -264,6 +389,8 @@ function setupShots() {
     // No husks spawn in shot mode except the one staged in battle.
   } else if (shot === 'battle') {
     stageBattle();
+  } else if (shot === 'bersama') {
+    stageBersama();
   } else if (shot === 'build') {
     // ---- ROBUST BUILD STAGING ----
     // Builder platform on centre (24, 24).
@@ -356,8 +483,7 @@ function setupShots() {
     camera.updateProjectionMatrix();
     currentFov = 46;
 
-    // Replace scene fog for shot mode.
-    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
+    applyWeather('cerah');
 
     hud.updateSunfruitScore(1);
     hud.updateBlightProgress(0);
@@ -373,7 +499,7 @@ function setupShots() {
     camera.updateProjectionMatrix();
     currentFov = 55;
 
-    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
+    applyWeather('senja');
 
     const titleKnight = createCharacter();
     titleKnight.name = 'gardener';
@@ -400,12 +526,12 @@ function setupShots() {
 // ---- shot-specific staging helpers ------------------------------------------------------------
 
 function stageBattle() {
-  // ---- flatten a platform at centre (24, 24) ----
+  // ---- clear ONLY the platform rectangle x16..32, z20..28 (plus flatten it) ----
   const C = { x: 24, z: 24 };
   const surfY = world.topAt(C.x, C.z);
 
-  for (let x = 12; x <= 36; x += 1) {
-    for (let z = 16; z <= 32; z += 1) {
+  for (let x = 16; x <= 32; x += 1) {
+    for (let z = 20; z <= 28; z += 1) {
       const top = world.topAt(x, z);
       if (top < 0) continue;
       for (let y = top; y > surfY; y -= 1) {
@@ -415,62 +541,48 @@ function stageBattle() {
     }
   }
 
-  // ---- stage 3 plants and one Blaired patch beside them ----
-  world.set(12, surfY + 1, 24, PLANT_1);
-  world.set(15, surfY + 1, 24, PLANT_2);
-  world.set(18, surfY + 1, 24, PLANT_3);
-
-  // A Blaired patch to the right of the plants.
-  for (let dx = 0; dx < 2; dx += 1) {
-    for (let dz = 0; dz < 2; dz += 1) {
-      world.set(21 + dx, surfY, 24 + dz, BLAIRD);
-    }
-  }
-
-  // ---- place the knight and one husk 2.2 blocks apart, facing each other ----
+  // ---- knight and MOSS husk, facing each other along the x axis ----
   const knight = createCharacter();
   knight.name = 'gardener';
-  const knightX = 22.9;
+  const knightX = 22;
   const knightZ = 24;
-  const knightY = world.topAt(Math.round(knightX), Math.round(knightZ)) + 1;
+  const knightY = surfY + 1;
   knight.position.set(knightX, knightY, knightZ);
   knight.rotation.y = Math.PI;
   poseSwing(knight);
+  knight.scale.setScalar(1.3);
   scene.add(knight);
 
-  const husk = createHusk();
+  const husk = createHusk('moss');
   husk.name = 'husk';
-  const huskX = 25.1;
+  const huskX = 24.2;
   const huskZ = 24;
-  const huskY = world.topAt(Math.round(huskX), Math.round(huskZ)) + 1;
+  const huskY = surfY + 1;
   husk.position.set(huskX, huskY, huskZ);
   husk.rotation.y = 0;
+  husk.scale.setScalar(1.3);
   scene.add(husk);
 
-  // ---- side-on camera: perpendicular to the line between them ----
-  // The line between knight and husk is along X; camera perpendicular is along Z.
-  const midpoint = { x: (knightX + huskX) / 2, z: (knightZ + huskZ) / 2 };
-  const midGround = world.topAt(Math.round(midpoint.x), Math.round(midpoint.z));
-  const surfYb = midGround >= 0 ? midGround : 0;
-  camera.position.set(midpoint.x, surfYb + 2, midpoint.z + 7);
-  camera.lookAt(midpoint.x, surfYb + 1.2, midpoint.z);
-  camera.fov = 50;
+  // Camera at (23, surfY + 2.2, 30.5), lookAt (23, surfY + 1.4, 24), fov 45.
+  camera.position.set(23, surfY + 2.2, 30.5);
+  camera.lookAt(23, surfY + 1.4, 24);
+  camera.fov = 45;
   camera.updateProjectionMatrix();
-  currentFov = 50;
+  currentFov = 45;
 
-  scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
+  applyWeather('hujan');
 
-  // Keep the husk's target at the knight for the staged pose.
-  window.__battleHusk = husk;
-  window.__battleHuskTarget = { x: knightX, z: knightZ };
+  // HUD stakes: Sunfruit 2, Blight 40%.
+  sunfruitScore = 2;
+  blightProgress = Math.round(WORLD.radius * 0.4);
+  hud.updateSunfruitScore(sunfruitScore);
+  hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
 
-  selected = 6;
-  hud.setHotbar(HOTBAR, selected);
-  hud.updateSunfruitScore(0);
-  hud.updateBlightProgress(0);
+  // In this shot ONLY, show just the SUNBLADE slot, centred.
+  hud.showSunbladeOnly();
 
-  sunfruitScore = 0;
-  blightProgress = 0;
+  sunfruitScore = 2;
+  blightProgress = Math.round(WORLD.radius * 0.4);
   blightAccumulator = 0;
   growthAccumulator = 0;
   blightWarned50 = false;
@@ -553,6 +665,77 @@ function stageBuild() {
 
 function stageShrine() {
   // Shrine is built above in setupShots; nothing extra needed here.
+}
+
+function stageBersama() {
+  // ---- clear ONLY the platform rectangle x16..32, z20..28 (plus flatten it) ----
+  const C = { x: 24, z: 24 };
+  const surfY = world.topAt(C.x, C.z);
+
+  for (let x = 16; x <= 32; x += 1) {
+    for (let z = 20; z <= 28; z += 1) {
+      const top = world.topAt(x, z);
+      if (top < 0) continue;
+      for (let y = top; y > surfY; y -= 1) {
+        world.set(x, y, z, AIR);
+      }
+      world.set(x, surfY, z, GRASS);
+    }
+  }
+
+  // ---- knight and one DARK husk side by side, both facing the camera ----
+  const knight = createCharacter();
+  knight.name = 'gardener';
+  const knightX = 23;
+  const knightZ = 24;
+  const knightY = surfY + 1;
+  knight.position.set(knightX, knightY, knightZ);
+  knight.rotation.y = 0;
+  poseNeutral(knight);
+  // Blade held down: set sword arm rotation to point downward.
+  const blade = knight.getObjectByName('blade');
+  if (blade) {
+    blade.rotation.x = Math.PI / 2;
+  }
+  knight.scale.setScalar(1.3);
+  scene.add(knight);
+
+  const husk = createHusk('dark');
+  husk.name = 'husk';
+  const huskX = 25;
+  const huskZ = 24;
+  const huskY = surfY + 1;
+  husk.position.set(huskX, huskY, huskZ);
+  husk.rotation.y = 0;
+  husk.scale.setScalar(1.3);
+  scene.add(husk);
+
+  // Camera at (24, surfY + 2.0, 31), lookAt (24, surfY + 1.3, 24), fov 45.
+  camera.position.set(24, surfY + 2.0, 31);
+  camera.lookAt(24, surfY + 1.3, 24);
+  camera.fov = 45;
+  camera.updateProjectionMatrix();
+  currentFov = 45;
+
+  applyWeather('cerah');
+
+  hud.updateSunfruitScore(0);
+  hud.updateBlightProgress(0);
+
+  sunfruitScore = 0;
+  blightProgress = 0;
+  blightAccumulator = 0;
+  growthAccumulator = 0;
+  blightWarned50 = false;
+  blightWarned80 = false;
+
+  shrineActive = false;
+  shrineX = 0;
+  shrineY = 0;
+  shrineZ = 0;
+  hud.hideTitle();
+  hud.showGame();
+  hud.hidePause();
 }
 
 // ---- main loop ----------------------------------------------------------------------------------

@@ -496,6 +496,15 @@ function makeBlight() {
  * A camera-centred sky sphere. The vertex shader passes the local sphere direction; the fragment
  * shader mixes mint horizon into teal zenith, adds a warm band and a low dawn sun.
  */
+export function setSky(topColor, horizonColor) {
+  if (skyDome) {
+    skyDome.material.uniforms.topColor.value = linear(topColor);
+    skyDome.material.uniforms.horizonColor.value = linear(horizonColor);
+  }
+}
+
+let skyDome = null;
+
 export function createSkyDome() {
   const geometry = new THREE.SphereGeometry(280, 32, 16);
   const material = new THREE.ShaderMaterial({
@@ -546,6 +555,7 @@ export function createSkyDome() {
   mesh.name = 'dawn-sky';
   mesh.frustumCulled = false;
   mesh.renderOrder = -1;
+  skyDome = mesh;
   return mesh;
 }
 
@@ -579,6 +589,40 @@ export function createClouds() {
 /**
  * A thin mint wireframe box used to show the block under the crosshair.
  */
+export function createSea() {
+  const group = new THREE.Group();
+
+  // Deep blue base disc, radius 300, flat at y = 0.
+  const deepMat = new THREE.MeshBasicMaterial({
+    color: 0x14507e,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  });
+  const deepGeo = new THREE.CircleGeometry(300, 64);
+  const deepDisc = new THREE.Mesh(deepGeo, deepMat);
+  deepDisc.rotation.x = -Math.PI / 2;
+  deepDisc.position.set(0, 0, 0);
+  group.add(deepDisc);
+
+  // Pale shallow disc, radius 30, just above the deep disc under the island.
+  const shallowMat = new THREE.MeshBasicMaterial({
+    color: 0x9fd4e8,
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+  });
+  const shallowGeo = new THREE.CircleGeometry(30, 32);
+  const shallowDisc = new THREE.Mesh(shallowGeo, shallowMat);
+  shallowDisc.rotation.x = -Math.PI / 2;
+  shallowDisc.position.set(0, 0.05, 0);
+  group.add(shallowDisc);
+
+  group.name = 'sea';
+  group.renderOrder = -1;
+  return group;
+}
+
 export function createBlockHighlight() {
   const geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
   const material = new THREE.LineBasicMaterial({ color: 0xb9ffe6, transparent: true, opacity: 0.95 });

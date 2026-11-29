@@ -183,5 +183,24 @@ export function createHud() {
     setHotbar(items, selected) {
       renderHotbar(items, selected);
     },
+
+    /**
+     * In battle shot ONLY: hide all slot elements except the Sunblade slot,
+     * and centre that slot in the hotbar.
+     */
+    showSunbladeOnly() {
+      if (!hotbar) return;
+      // Hide all slot elements.
+      slotNodes.forEach((slot) => {
+        if (slot) slot.style.display = 'none';
+      });
+      // Show only the Sunblade slot (last slot, index 6) and centre it.
+      const sunbladeSlot = slotNodes[6];
+      if (sunbladeSlot) {
+        sunbladeSlot.style.display = '';
+        // Centre by removing padding/margin offsets — set hotbar justify-content.
+        hotbar.style.justifyContent = 'center';
+      }
+    },
   };
 }
