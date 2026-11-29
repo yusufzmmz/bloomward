@@ -17,6 +17,7 @@ export const PLANT_2 = 8;
 export const PLANT_3 = 9;
 export const PLANT_4 = 10;
 export const SUNFRUIT = 11;
+export const BLAIRD = 12;
 
 export const WORLD = { sx: 48, sy: 40, sz: 48, radius: 21.5, surface: 22 };
 
