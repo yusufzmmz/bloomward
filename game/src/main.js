@@ -164,8 +164,8 @@ function applyWeather(name) {
     sun.intensity = 0.9;
     createSnowField();
   } else if (name === 'senja') {
-    setSky(0x2e2456, 0xffa64d);
-    scene.fog = new THREE.Fog(0xd98a68, 100, 380);
+    setSky(0x3b2a6b, 0xd98a68);
+    scene.fog = new THREE.Fog(0xb58a9c, 100, 380);
     sun.color.set(0xff7a2a);
     sun.intensity = 1.1;
   }
@@ -302,6 +302,12 @@ function setupShots() {
     if (renderer.setPixelRatio) renderer.setPixelRatio(2);
   }
 
+  // Every shot branch must render full-frame: canvas drawing buffer and CSS size both
+  // equal window.innerWidth x window.innerHeight, and camera.aspect equal to that ratio.
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+
   if (shot === 'cover') {
     // ---- ROBUST COVER STAGING ----
     // Use the fixed staging centre (24, 24); world.center has no .y, so compute heights via topAt.
@@ -359,6 +365,11 @@ function setupShots() {
       }
     }
 
+    // Ensure full-frame canvas for the grow shot.
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+
     // Row along x = 18, 21, 24, 27 at z = 24: PLANT_STAGES[i] on surfY + 1, SUNFRUIT_ID on top of last.
     for (let i = 0; i < 4; i += 1) {
       const x = 18 + i * 3; // 18, 21, 24, 27
@@ -387,6 +398,11 @@ function setupShots() {
     hud.updateBlightProgress(0);
 
     // No husks spawn in shot mode except the one staged in battle.
+
+    // Ensure full-frame canvas for the grow shot.
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
   } else if (shot === 'battle') {
     stageBattle();
   } else if (shot === 'bersama') {
@@ -452,6 +468,11 @@ function setupShots() {
         world.set(x, surfY, z, GRASS);
       }
     }
+
+    // Ensure full-frame canvas for the shrine shot.
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
 
     // Shrine staging assignments first, before world.set uses them.
     shrineX = 26;
@@ -533,8 +554,35 @@ function setupShots() {
     winKnight.scale.setScalar(1.0);
     scene.add(winKnight);
 
-    // Camera frames the knight and the lit shrine together from about 7 blocks away.
-    camera.position.set(shrineX + 7, shrineY + 4.5, shrineZ + 7);
+    // Clear leaf blocks within a radius of about 6 blocks of the shrine so the camera
+    // is not sitting inside canopy.
+    for (let dx = -6; dx <= 6; dx += 1) {
+      for (let dz = -6; dz <= 6; dz += 1) {
+        if (Math.hypot(dx, dz) > 6) continue;
+        const bx = shrineX + dx;
+        const bz = shrineZ + dz;
+        const top = world.topAt(bx, bz);
+        if (top < 0) continue;
+        for (let y = top; y >= 1; y -= 1) {
+          if (world.get(bx, y, bz) === LEAVES) {
+            world.set(bx, y, bz, AIR);
+          }
+        }
+      }
+    }
+
+    // Knight stands on the shrine platform facing the shrine, poseNeutral.
+    const winKnight = createCharacter();
+    winKnight.name = 'gardener';
+    winKnight.position.set(shrineX, shrineY + 1, shrineZ + 0.5);
+    winKnight.rotation.y = 0;
+    poseNeutral(winKnight);
+    winKnight.scale.setScalar(1.0);
+    scene.add(winKnight);
+
+    // Camera above and behind the shrine so the knight on the platform and the lit
+    // shrine structure are both visible in the centre, with the senja sky behind them.
+    camera.position.set(shrineX + 8, shrineY + 9, shrineZ + 8);
     camera.lookAt(shrineX, shrineY + 4, shrineZ);
     camera.fov = 45;
     camera.updateProjectionMatrix();
@@ -549,7 +597,7 @@ function setupShots() {
     hud.updateBlightProgress(0);
 
     // Show the win banner/overlay if the game shows one when the player wins.
-    hud.showWinScreen('The garden reaches the sun', 'Victory');
+    hud.showWinScreen('The garden reaches the sun', 452);
 
     sunfruitScore = SUNFRUIT_TARGET;
     blightProgress = 0;
@@ -577,6 +625,11 @@ function setupShots() {
     camera.updateProjectionMatrix();
     currentFov = 55;
 
+    // Ensure full-frame canvas for the title shot.
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+
     applyWeather('senja');
 
     const titleKnight = createCharacter();
@@ -594,6 +647,7 @@ function setupShots() {
 
   // ---- render twice for a clean screenshot -----------------------------------------------
 
+  renderer.render(scene, camera);
   renderer.render(scene, camera);
   requestAnimationFrame(() => {
     renderer.render(scene, camera);
@@ -619,6 +673,23 @@ function stageBattle() {
     }
   }
 
+  // ---- clear foliage in a radius ~5 blocks around the arena so nothing clips the figures ----
+  for (let dx = -5; dx <= 5; dx += 1) {
+    for (let dz = -5; dz <= 5; dz += 1) {
+      if (Math.hypot(dx, dz) > 5) continue;
+      const bx = 23 + dx;
+      const bz = 24 + dz;
+      const top = world.topAt(bx, bz);
+      if (top < 0) continue;
+      for (let y = top; y >= 1; y -= 1) {
+        const id = world.get(bx, y, bz);
+        if (id === LEAVES) {
+          world.set(bx, y, bz, AIR);
+        }
+      }
+    }
+  }
+
   // ---- knight and MOSS husk, facing each other along the x axis ----
   const knight = createCharacter();
   knight.name = 'gardener';
@@ -641,9 +712,12 @@ function stageBattle() {
   husk.scale.setScalar(1.3);
   scene.add(husk);
 
-  // Camera at (23, surfY + 2.2, 30.5), lookAt (23, surfY + 1.4, 24), fov 45.
-  camera.position.set(23, surfY + 2.2, 30.5);
-  camera.lookAt(23, surfY + 1.4, 24);
+  // Camera perpendicular to the knight-husk axis (side view), ~7.5 blocks from midpoint,
+  // at eye level + 0.5, looking at the midpoint so both figures read in profile.
+  const midX = (knightX + huskX) / 2;
+  const midZ = (knightZ + huskZ) / 2;
+  camera.position.set(midX, surfY + 1.9, 30.5);
+  camera.lookAt(midX, surfY + 1.4, midZ);
   camera.fov = 45;
   camera.updateProjectionMatrix();
   currentFov = 45;
@@ -799,9 +873,9 @@ function stageBersama() {
   camera.updateProjectionMatrix();
   currentFov = 45;
 
-  applyWeather('cerah');
+      applyWeather('cerah');
 
-  hud.updateSunfruitScore(0);
+    hud.updateSunfruitScore(0);
   hud.updateBlightProgress(0);
 
   sunfruitScore = 0;
@@ -818,6 +892,7 @@ function stageBersama() {
   hud.hideTitle();
   hud.showGame();
   hud.hidePause();
+
 }
 
 // ---- main loop ----------------------------------------------------------------------------------
