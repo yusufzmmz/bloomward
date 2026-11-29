@@ -168,119 +168,184 @@ function setupShots() {
   scene.add(gardener);
 
   if (shot === 'cover') {
-    // Camera pulled back and elevated; whole island in frame; gardener stands large in the
-    // foreground on a vine tower at the island edge, back to the camera.
-    const center = world.center;
-    const edgeX = Math.round(center.x + WORLD.radius * 0.78);
-    const edgeZ = Math.round(center.z + WORLD.radius * 0.78);
-    const edgeTop = world.topAt(edgeX, edgeZ);
-    if (edgeTop >= 0) {
-      // A vine tower under the gardener so it stands tall at the edge.
-      for (let dy = 0; dy <= 4; dy += 1) {
-        world.set(edgeX, edgeTop + dy, edgeZ, PLANT_3);
-      }
-      world.set(edgeX, edgeTop + 4, edgeZ, PLANT_4);
-    }
-    gardener.position.set(edgeX + 0.5, (edgeTop >= 0 ? edgeTop + 4.4 : 12), edgeZ + 0.5);
-    gardener.rotation.y = Math.PI;
+    // ---- ROBUST COVER STAGING ----
+    // Use the fixed staging centre (24, 24); world.center has no .y, so compute heights via topAt.
+    const C = { x: 24, z: 24 };
+    const surfY = world.topAt(C.x, C.z);
 
-    camera.position.set(center.x + 8, center.y + 34, center.z + 62);
-    camera.lookAt(center.x, center.y + 4, center.z);
-    camera.fov = 38;
+    // Vine tower at (38, 38): from topAt stack 4 PLANT_3 + 1 PLANT_4.
+    const towerX = 38;
+    const towerZ = 38;
+    const towerBase = world.topAt(towerX, towerZ);
+    if (towerBase >= 0) {
+      for (let dy = 0; dy <= 3; dy += 1) {
+        world.set(towerX, towerBase + dy, towerZ, PLANT_3);
+      }
+      world.set(towerX, towerBase + 4, towerZ, PLANT_4);
+    }
+    // Gardener stands on top of the tower (y = topAt + 5), rotated to face the island centre.
+    gardener.position.set(towerX + 0.5, towerBase + 5, towerZ + 0.5);
+    gardener.lookAt(24, gardener.position.y, 24);
+
+    // Camera at fixed position (54, surfY + 18, 54), lookAt (24, surfY + 3, 24), fov 50.
+    camera.position.set(54, surfY + 18, 54);
+    camera.lookAt(24, surfY + 3, 24);
+    camera.fov = 50;
     camera.updateProjectionMatrix();
-    currentFov = 38;
+    currentFov = 50;
+
+    // Replace scene fog for shot mode so framed scenes are not fogged out.
+    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
 
     // HUD staged: Sunfruit 3, Blight 70%.
     sunfruitScore = 3;
     blightProgress = Math.round(WORLD.radius * 0.7);
     hud.updateSunfruitScore(sunfruitScore);
     hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
+
+    // stageCover() mutations (re-run the mature canopy + sunfruit dots + blight edge).
+    stageCover();
   } else if (shot === 'grow') {
-    // Character stands beside a neat row of the 4 growth stages on grass.
-    const center = world.center;
-    for (let i = 0; i < 4; i += 1) {
-      const x = Math.round(center.x - 14 + i * 9);
-      const z = Math.round(center.z);
-      const top = world.topAt(x, z);
-      if (top < 0) continue;
-      world.set(x, top, z, PLANT_STAGES[i]);
-      if (i === 3) {
-        world.set(x, top + 1, z, SUNFRUIT_ID);
+    // ---- ROBUST GROW STAGING ----
+    // Staging platform on centre (24, 24): flatten x in 16..32, z in 20..28.
+    const C = { x: 24, z: 24 };
+    const surfY = world.topAt(C.x, C.z);
+
+    // Flatten the platform: above surfY -> AIR; at surfY -> GRASS.
+    for (let x = 16; x <= 32; x += 1) {
+      for (let z = 20; z <= 28; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        // Clear everything above surfY.
+        for (let y = top; y > surfY; y -= 1) {
+          world.set(x, y, z, AIR);
+        }
+        // Set the block at surfY to GRASS.
+        world.set(x, surfY, z, GRASS);
       }
     }
 
-    gardener.position.set(center.x - 22, world.topAt(Math.round(center.x - 22), Math.round(center.z)) + 1.2, center.z + 0.5);
-    gardener.rotation.y = 0;
+    // Row along x = 18, 21, 24, 27 at z = 24: PLANT_STAGES[i] on surfY + 1, SUNFRUIT_ID on top of last.
+    for (let i = 0; i < 4; i += 1) {
+      const x = 18 + i * 3; // 18, 21, 24, 27
+      const z = 24;
+      world.set(x, surfY + 1, z, PLANT_STAGES[i]);
+      if (i === 3) {
+        world.set(x, surfY + 2, z, SUNFRUIT_ID);
+      }
+    }
 
-    camera.position.set(center.x - 6, world.topAt(Math.round(center.x - 4), Math.round(center.z)) + 6.5, center.z + 18);
-    camera.lookAt(center.x - 4, world.topAt(Math.round(center.x - 4), Math.round(center.z)) + 1.5, center.z);
-    camera.fov = 46;
+    // Gardener at (15, surfY + 1, 24) facing the row (rotation.y = Math.PI / 2).
+    gardener.position.set(15, surfY + 1, 24);
+    gardener.rotation.y = Math.PI / 2;
+
+    // Camera at (21, surfY + 4, 34), lookAt (21, surfY + 1.5, 24), fov 50.
+    camera.position.set(21, surfY + 4, 34);
+    camera.lookAt(21, surfY + 1.5, 24);
+    camera.fov = 50;
     camera.updateProjectionMatrix();
-    currentFov = 46;
+    currentFov = 50;
+
+    // Replace scene fog for shot mode.
+    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
 
     hud.updateSunfruitScore(0);
     hud.updateBlightProgress(0);
   } else if (shot === 'build') {
-    // Character seen from the side, mid-mining, with crack/particle effect on the block being mined.
-    const center = world.center;
-    const mineX = Math.round(center.x + 3);
-    const mineZ = Math.round(center.z + 3);
-    const mineTop = world.topAt(mineX, mineZ);
-    if (mineTop >= 0) {
-      world.set(mineX, mineTop, mineZ, DIRT);
-      // A crack/particle cue: leave a small air pocket beside the mined block.
-      world.set(mineX + 1, mineTop - 1, mineZ, AIR);
+    // ---- ROBUST BUILD STAGING ----
+    // Builder platform on centre (24, 24).
+    const C = { x: 24, z: 24 };
+    const surfY = world.topAt(C.x, C.z);
+
+    // Flatten the platform: x in 16..32, z in 20..28.
+    for (let x = 16; x <= 32; x += 1) {
+      for (let z = 20; z <= 28; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        for (let y = top; y > surfY; y -= 1) {
+          world.set(x, y, z, AIR);
+        }
+        world.set(x, surfY, z, GRASS);
+      }
     }
 
-    gardener.position.set(mineX - 1.5, mineTop + 1.2, mineZ + 0.5);
-    gardener.rotation.y = -Math.PI / 2;
+    // Gardener at (22, surfY + 1, 24) with poseMining, facing +x (rotation.y = Math.PI / 2).
+    gardener.position.set(22, surfY + 1, 24);
+    gardener.rotation.y = Math.PI / 2;
     poseMining(gardener);
 
-    camera.position.set(mineX - 6, mineTop + 4.5, mineZ + 8);
-    camera.lookAt(mineX + 0.5, mineTop + 1, mineZ + 0.5);
+    // A DIRT block at (24, surfY + 1, 24) as the block being mined.
+    world.set(24, surfY + 1, 24, DIRT);
+
+    // Camera at (22, surfY + 3, 31), lookAt (23.5, surfY + 1.2, 24), fov 52.
+    camera.position.set(22, surfY + 3, 31);
+    camera.lookAt(23.5, surfY + 1.2, 24);
     camera.fov = 52;
     camera.updateProjectionMatrix();
     currentFov = 52;
+
+    // Replace scene fog for shot mode.
+    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
 
     selected = 1;
     hud.setHotbar(HOTBAR, selected);
     hud.updateSunfruitScore(2);
     hud.updateBlightProgress(0);
-  } else if (shot === 'shrine') {
-    // Low camera looking slightly up; gardener stands before the glowing Sun Shrine.
-    const center = world.center;
-    const dist = 16;
-    const angle = 0;
-    shrineX = Math.round(center.x + Math.cos(angle) * dist);
-    shrineZ = Math.round(center.z + Math.sin(angle) * dist);
-    const shrineBaseTop = world.topAt(shrineX, shrineZ);
-    shrineY = shrineBaseTop >= 0 ? shrineBaseTop + 16 : 16;
 
-    // Shrine platform.
-    for (let dx = -1; dx <= 1; dx += 1) {
-      for (let dz = -1; dz <= 1; dz += 1) {
-        for (let dy = 0; dy <= 2; dy += 1) {
-          world.set(shrineX + dx, shrineY + dy, shrineZ + dz, SUNFRUIT_ID);
+    // stageBuild() removed the pit-clearing; nothing extra needed.
+  } else if (shot === 'shrine') {
+    // ---- ROBUST SHRINE STAGING ----
+    // Build the shrine ON the platform at (26, 24).
+    const C = { x: 24, z: 24 };
+    const surfY = world.topAt(C.x, C.z);
+
+    // Flatten the platform: x in 16..32, z in 20..28.
+    for (let x = 16; x <= 32; x += 1) {
+      for (let z = 20; z <= 28; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        for (let y = top; y > surfY; y -= 1) {
+          world.set(x, y, z, AIR);
         }
+        world.set(x, surfY, z, GRASS);
       }
     }
-    // Central pillar.
-    for (let dy = 0; dy <= 8; dy += 1) {
-      world.set(shrineX, shrineY + 3 + dy, shrineZ, BARK);
-    }
-    // Glowing top.
-    world.set(shrineX, shrineY + 11, shrineZ, SUNFRUIT_ID);
 
+    // Shrine at (26, 24): 3x3 SUNFRUIT_ID platform at surfY + 1.
+    const shrineX = 26;
+    const shrineZ = 24;
+    const shrineY = surfY + 1;
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dz = -1; dz <= 1; dz += 1) {
+        world.set(shrineX + dx, shrineY, shrineZ + dz, SUNFRUIT_ID);
+      }
+    }
+    // BARK pillar at (26, surfY + 2 .. surfY + 8, 24).
+    for (let dy = 2; dy <= 8; dy += 1) {
+      world.set(shrineX, surfY + dy, shrineZ, BARK);
+    }
+    // One SUNFRUIT_ID on top at surfY + 9.
+    world.set(shrineX, surfY + 9, shrineZ, SUNFRUIT_ID);
+
+    // Set shrineX/shrineZ/shrineY accordingly and shrineActive = true.
+    shrineX = 26;
+    shrineZ = 24;
+    shrineY = surfY + 1;
     shrineActive = true;
 
-    gardener.position.set(shrineX + 2.5, shrineY + 1.2, shrineZ + 0.5);
-    gardener.rotation.y = 0;
+    // Gardener stands on the ground at (26, surfY + 1, 28) facing the shrine (rotation.y = Math.PI).
+    gardener.position.set(26, surfY + 1, 28);
+    gardener.rotation.y = Math.PI;
 
-    camera.position.set(shrineX - 2, shrineY + 10, shrineZ - 8);
-    camera.lookAt(shrineX + 0.5, shrineY + 2, shrineZ + 0.5);
-    camera.fov = 44;
+    // Camera low at (26, surfY + 2, 33), lookAt (26, surfY + 5, 24), fov 46 — looking slightly up.
+    camera.position.set(26, surfY + 2, 33);
+    camera.lookAt(26, surfY + 5, 24);
+    camera.fov = 46;
     camera.updateProjectionMatrix();
-    currentFov = 44;
+    currentFov = 46;
+
+    // Replace scene fog for shot mode.
+    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
 
     hud.updateSunfruitScore(1);
     hud.updateBlightProgress(0);
@@ -343,23 +408,15 @@ function stageCover() {
 }
 
 function stageGrow() {
-  // Nothing extra; the row is built above.
+  // Nothing extra; the row is built above in setupShots.
 }
 
 function stageBuild() {
-  const center = world.center;
-  // Clear a small pit in front of the character so the mined block reads.
-  const pitX = Math.round(center.x + 3);
-  const pitZ = Math.round(center.z + 3);
-  const pitTop = world.topAt(pitX, pitZ);
-  if (pitTop >= 0) {
-    world.set(pitX, pitTop, pitZ, AIR);
-    world.set(pitX + 1, pitTop - 1, pitZ, AIR);
-  }
+  // Pit-clearing removed: the camera and block are placed on the platform, so no pit is needed.
 }
 
 function stageShrine() {
-  // Shrine is built above in the generic path; nothing extra needed here.
+  // Shrine is built above in setupShots; nothing extra needed here.
 }
 
 // ---- main loop ----------------------------------------------------------------------------------
