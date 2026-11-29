@@ -73,6 +73,8 @@ const HOTBAR = [
 ];
 let selected = 0;
 let stepTimer = 0;
+let sunfruitScore = 0;
+let growthAccumulator = 0;
 
 hud.setHotbar(HOTBAR, selected);
 
@@ -189,6 +191,16 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     selectSlot(Number(event.code.slice(5)) - 1);
   }
+  // E key: harvest Sunfruit when targeted
+  if (event.code === 'KeyE') {
+    const hit = targetedBlock();
+    if (hit && world.get(hit.x, hit.y, hit.z) === SUNFRUIT) {
+      sunfruitScore += 1;
+      hud.updateSunfruitScore(sunfruitScore);
+      sound.harvestFruit();
+      world.set(hit.x, hit.y, hit.z, GRASS);
+    }
+  }
 });
 
 window.addEventListener(
@@ -234,6 +246,37 @@ function updateFootsteps(dt) {
   }
 }
 
+// Growth stage timer: advances plant stages every 20 seconds
+function updateGrowth(dt) {
+  if (mode !== 'play') return;
+  growthAccumulator += dt;
+  while (growthAccumulator >= GROWTH.stageDuration) {
+    // Advance any plant stages found in the world
+    for (let x = 0; x < world.sx; x += 1) {
+      for (let z = 0; z < world.sz; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        for (let y = top; y <= top + 4; y += 1) {
+          const id = world.get(x, y, z);
+          if (id >= PLANT_1 && id <= PLANT_4) {
+            const newId = id + 1;
+            world.set(x, y, z, newId);
+            // If we just advanced to PLANT_4 (Canopy), try to grow Sunfruit
+            if (newId === PLANT_4) {
+              // Check position for sunfruit placement
+              const skyY = y + 2;
+              if (skyY > 0 && world.get(x, skyY, z) === AIR) {
+                world.set(x, skyY, z, SUNFRUIT);
+              }
+            }
+          }
+        }
+      }
+    }
+    growthAccumulator -= GROWTH.stageDuration;
+  }
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - last) / 1000, 0.25);
@@ -257,6 +300,7 @@ function frame(now) {
     while (accumulator >= STEP) {
       player.update(STEP);
       updateFootsteps(STEP);
+      updateGrowth(STEP);
       accumulator -= STEP;
     }
     player.applyToCamera(camera);

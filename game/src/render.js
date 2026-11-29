@@ -28,6 +28,11 @@ const PALETTE = {
   4: { all: linear('#6b4a32') },
   5: { all: linear('#4f9a6a') },
   6: { all: linear('#7a8f3a') },
+  7: { all: linear('#aaf08f') },      // PLANT_1 Sapling – fresh green
+  8: { all: linear('#8faf5f') },      // PLANT_2 Root – thicker, root-brown
+  9: { all: linear('#7fffbf') },      // PLANT_3 Vine – climbable green
+  10: { all: linear('#3f9a4f') },     // PLANT_4 Canopy – leaf canopy color
+  11: { all: linear('#f5ffa9') },     // SUNFRUIT – glowing yellow-green
 };
 
 /** A deterministic 0.94..1.06 tint so a wall of one block kind does not read as one flat colour. */

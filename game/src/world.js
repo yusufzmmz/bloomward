@@ -11,7 +11,7 @@ export const DIRT = 2;
 export const STONE = 3;
 export const BARK = 4;
 export const LEAVES = 5;
-export const SEED = 6;
+export const SEED = 6;\nexport const PLANT_1 = 7;\nexport const PLANT_2 = 8;\nexport const PLANT_3 = 9;\nexport const PLANT_4 = 10;\nexport const SUNFRUIT = 11;
 
 export const WORLD = { sx: 48, sy: 40, sz: 48, radius: 21.5, surface: 22 };
 

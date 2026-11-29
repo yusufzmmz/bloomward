@@ -44,6 +44,12 @@ export function createHud() {
     });
   }
 
+  /** Update the sunfruit score display. */
+  updateSunfruitScore(score) {
+    const element = byId('sunfruit-score');
+    if (element) element.textContent = String(score);
+  }
+
   return {
     /** The title screen's Start button. */
     onStart(handler) {

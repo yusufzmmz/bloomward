@@ -120,5 +120,11 @@ export function createSound() {
     footstep() {
       noiseBurst(0.07, 0.022, 420);
     },
+
+    /** A short happy sound for harvesting a Sunfruit. */
+    harvestFruit() {
+      tone(659, 0.15, 'sine', 0.08);
+      tone(784, 0.15, 'sine', 0.08);
+    },
   };
 }
