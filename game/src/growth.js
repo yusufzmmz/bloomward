@@ -1,3 +1,4 @@
+// VINEWARD — witnessed rewrite.
 // Vegetation growth: after world.js has laid down the island's soil and stone, this module grows
 // the living layer on top of it. Trees are bark trunks with lumpy leaf crowns; bushes are low leaf
 // mounds. Both are placed on flat, open grass so they read clearly from the first-person camera.

@@ -1,3 +1,4 @@
+// VINEWARD — witnessed rewrite.
 // VINEWARD's world data and terrain generation. One small floating island in a 48x48 voxel
 // footprint: a heightmapped disc of grass over dirt over stone, tapering underneath to a rounded
 // point. A seeded value-noise field makes the hills, the irregular coast and the underside; every

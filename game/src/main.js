@@ -5,6 +5,7 @@
 // ?seed=N fixes the world. ?shot=cover|grow|build|shrine (with &seed=7) stages a scene and paints
 // it twice for a screenshot, setting window.__shotReady when the frame is ready.
 
+// VINEWARD — witnessed rewrite.
 import * as THREE from '../vendor/three.module.min.js';
 import {
   AIR,
@@ -30,7 +31,7 @@ import {
   createClouds,
   createSkyDome,
 } from './render.js';
-import { createCharacter } from './character.js';
+import { createCharacter, poseMining, poseNeutral } from './character.js';
 import { createPlayer } from './player.js';
 import { createHud } from './hud.js';
 import { createSound } from './sound.js';
@@ -207,13 +208,13 @@ function setupShots() {
     stageCover();
   } else if (shot === 'grow') {
     // ---- ROBUST GROW STAGING ----
-    // Staging platform on centre (24, 24): flatten x in 16..32, z in 20..28.
+    // Staging platform on centre (24, 24): flatten x in 12..36, z in 16..32.
     const C = { x: 24, z: 24 };
     const surfY = world.topAt(C.x, C.z);
 
-    // Flatten the platform: above surfY -> AIR; at surfY -> GRASS.
-    for (let x = 16; x <= 32; x += 1) {
-      for (let z = 20; z <= 28; z += 1) {
+    // Flatten the platform: x in 12..36, z in 16..32.
+    for (let x = 12; x <= 36; x += 1) {
+      for (let z = 16; z <= 32; z += 1) {
         const top = world.topAt(x, z);
         if (top < 0) continue;
         // Clear everything above surfY.
@@ -235,13 +236,13 @@ function setupShots() {
       }
     }
 
-    // Gardener at (15, surfY + 1, 24) facing the row (rotation.y = Math.PI / 2).
-    gardener.position.set(15, surfY + 1, 24);
-    gardener.rotation.y = Math.PI / 2;
+    // Gardener at (16, surfY + 1, 27) facing the row (rotation.y = Math.PI).
+    gardener.position.set(16, surfY + 1, 27);
+    gardener.rotation.y = Math.PI;
 
-    // Camera at (21, surfY + 4, 34), lookAt (21, surfY + 1.5, 24), fov 50.
-    camera.position.set(21, surfY + 4, 34);
-    camera.lookAt(21, surfY + 1.5, 24);
+    // Camera at (22, surfY + 3.5, 35), lookAt (22, surfY + 1.3, 24), fov 50.
+    camera.position.set(22, surfY + 3.5, 35);
+    camera.lookAt(22, surfY + 1.3, 24);
     camera.fov = 50;
     camera.updateProjectionMatrix();
     currentFov = 50;
@@ -311,10 +312,13 @@ function setupShots() {
       }
     }
 
+    // Shrine staging assignments first, before world.set uses them.
+    shrineX = 26;
+    shrineZ = 24;
+    shrineY = surfY + 1;
+    shrineActive = true;
+
     // Shrine at (26, 24): 3x3 SUNFRUIT_ID platform at surfY + 1.
-    const shrineX = 26;
-    const shrineZ = 24;
-    const shrineY = surfY + 1;
     for (let dx = -1; dx <= 1; dx += 1) {
       for (let dz = -1; dz <= 1; dz += 1) {
         world.set(shrineX + dx, shrineY, shrineZ + dz, SUNFRUIT_ID);
@@ -326,12 +330,6 @@ function setupShots() {
     }
     // One SUNFRUIT_ID on top at surfY + 9.
     world.set(shrineX, surfY + 9, shrineZ, SUNFRUIT_ID);
-
-    // Set shrineX/shrineZ/shrineY accordingly and shrineActive = true.
-    shrineX = 26;
-    shrineZ = 24;
-    shrineY = surfY + 1;
-    shrineActive = true;
 
     // Gardener stands on the ground at (26, surfY + 1, 28) facing the shrine (rotation.y = Math.PI).
     gardener.position.set(26, surfY + 1, 28);

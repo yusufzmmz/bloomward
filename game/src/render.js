@@ -1,3 +1,4 @@
+// VINEWARD — witnessed rewrite.
 // Turning VINEWARD's voxels into triangles, and the mint-and-teal dawn behind them.
 //
 // The mesher walks every solid block, keeps only faces that touch air, and emits one quad per

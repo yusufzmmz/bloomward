@@ -1,3 +1,4 @@
+// VINEWARD — witnessed rewrite.
 // VINEWARD's soundscape: a quiet dawn wind plus short synthesized effects for mining, building and
 // footsteps. Everything is generated in WebAudio, so the game still loads no sound files. The first
 // gesture (Start or Resume) creates the audio context.

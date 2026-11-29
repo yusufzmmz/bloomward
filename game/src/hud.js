@@ -1,3 +1,4 @@
+// VINEWARD — witnessed rewrite.
 // The page's overlays: title, pause, the small in-game HUD and the six-slot hotbar. The markup
 // lives in index.html; this module only shows and updates the DOM, so the game loop never touches it.
 

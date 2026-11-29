@@ -1,3 +1,4 @@
+// VINEWARD — witnessed rewrite.
 // character.js — an original voxel gardener built from boxes: head, torso, arms, legs and a
 // wide-brim hat in a teal-and-gold palette. Exported as a Three.js Group that can be positioned and
 // rotated, so staging shots can drop the gardener anywhere on the island.
