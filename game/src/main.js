@@ -566,14 +566,173 @@ function frame(now) {
 }
 
 if (shot) {
-  // The screenshot hook paints a staged title or play frame without starting the interactive loop.
-  setMode('title');
-  hud.showTitle();
-  playTitleMelody();
-  const target = [world.center.x + 0.5, 14, world.center.z + 0.5];
-  camera.position.set(target[0] + 46, target[1] + 18, target[2] + 46);
-  camera.lookAt(target[0], target[1], target[2]);
-  sky.position.copy(camera.position);
+  // Set up world for screenshot (same seed every time)
+  world = createWorld(seed);
+  let island = buildIslandMesh(world);
+  scene.add(island);
+  // Configure player for static shot
+  player = createPlayer(world, canvas);
+  
+  // Handle different shot modes
+  if (shot === 'cover') {
+    // Dramatic low camera looking UP a mature vine tower
+    setMode('title');
+    hud.showTitle();
+    playTitleMelody();
+    // Advance all plants to max stage with Sunfruit
+    for (let x = 0; x < world.sx; x += 1) {
+      for (let z = 0; z < world.sz; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        for (let y = top; y <= top + 4; y += 1) {
+          world.set(x, y, z, PLANT_4); // Canopy
+        }
+        // Place Sunfruit above
+        if (world.get(x, top + 2, z) !== SUNFRUIT) {
+          world.set(x, top + 2, z, SUNFRUIT);
+        }
+      }
+    }
+    // Camera: low and looking up at center
+    const center = world.center;
+    camera.position.set(center.x, center.y + 8, center.z - 20);
+    camera.lookAt(center.x + 0.5, center.y + 2, center.z + 0.5);
+    // Add some plants near camera for foreground
+    for (let i = 0; i < 3; i++) {
+      const angle = (i / 3) * Math.PI * 2;
+      const dist = 8;
+      const px = Math.round(center.x + Math.cos(angle) * dist);
+      const pz = Math.round(center.z + Math.sin(angle) * dist);
+      const pt = world.topAt(px, pz);
+      if (pt >= 0) {
+        world.set(px, pt + 1, pz, PLANT_3); // Vine
+      }
+    }
+    // Blight ring at one edge
+    const blightAngle = Math.PI / 4;
+    const blightDist = WORLD.radius - 3;
+    const blightX = Math.round(center.x + Math.cos(blightAngle) * blightDist);
+    const blightZ = Math.round(center.z + Math.sin(blightAngle) * blightDist);
+    for (let dx = -2; dx <= 2; dx += 1) {
+      for (let dz = -2; dz <= 2; dz += 1) {
+        const bx = blightX + dx;
+        const bz = blightZ + dz;
+        const bt = world.topAt(bx, bz);
+        if (bt >= 0) {
+          for (let by = bt; by >= 1; by--) {
+            world.set(bx, by, bz, BLAIRD); // Dark purple corruption
+          }
+        }
+      }
+    }
+    // HUD should show SUNFRUIT 3/5
+    sunfruitScore = 3;
+    hud.updateSunfruitScore(sunfruitScore);
+    // Blight progress at 70%
+    blightProgress = Math.floor(WORLD.radius * 0.7);
+    hud.updateBlightProgress(70);
+    // Shrine active for display
+    shrineActive = true;
+    shrineX = center.x; shrineY = center.y + 30; shrineZ = center.z;
+  } else if (shot === 'grow') {
+    // 4 growth stages side by side
+    setMode('title');
+    hud.showTitle();
+    playTitleMelody();
+    const center = world.center;
+    // Create a row of plants showing all 4 stages
+    for (let i = 0; i < 4; i++) {
+      const x = Math.round(center.x - 12 + i * 8);
+      const z = Math.round(center.z);
+      const top = world.topAt(x, z);
+      if (top >= 0) {
+        world.set(x, top, z, PLANT_1 + i); // Stages 1-4
+        // Place Sunfruit on the last one
+        if (i === 3) {
+          world.set(x, top + 2, z, SUNFRUIT);
+        }
+      }
+    }
+    // Camera overview of the row
+    camera.position.set(center.x - 20, center.y + 15, center.z + 20);
+    camera.lookAt(center.x - 4, center.y + 2, center.z);
+    // Disable blight for grow shot
+    blightProgress = 0;
+    hud.updateBlightProgress(0);
+  } else if (shot === 'build') {
+    // Mining/building mid-action with hotbar
+    setMode('title');
+    hud.showTitle();
+    playTitleMelody();
+    const center = world.center;
+    // Simple island with some minable blocks around
+    // Camera positioned for building/hotbar shot
+    camera.position.set(center.x + 10, center.y + 12, center.z + 10);
+    camera.lookAt(center.x + 0.5, center.y + 2, center.z + 0.5);
+    // Place some blocks for mining demo
+    for (let x = -2; x <= 2; x++) {
+      for (let z = -2; z <= 2; z++) {
+        const wx = Math.round(center.x) + x;
+        const wz = Math.round(center.z) + z;
+        const wt = world.topAt(wx, wz);
+        if (wt >= 0 && world.get(wx, wt, wz) === DIRT) {
+          world.set(wx, wt, wz, AIR); // Open pit
+        }
+      }
+    }
+    // Show hotbar selected
+    sunfruitScore = 2;
+    hud.updateSunfruitScore(sunfruitScore);
+    blightProgress = 0;
+    hud.updateBlightProgress(0);
+    shrineActive = false;
+  } else if (shot === 'shrine') {
+    // Player standing at the Sun Shrine
+    setMode('title');
+    hud.showTitle();
+    playTitleMelody();
+    const center = world.center;
+    // Place shrine
+    shrineX = Math.round(center.x + 15);
+    shrineZ = Math.round(center.z);
+    shrineY = world.topAt(shrineX, shrineZ) + 20;
+    // Shrine platform
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dz = -1; dz <= 1; dz += 1) {
+        for (let dy = 0; dy <= 3; dy += 1) {
+          world.set(shrineX + dx, shrineY + dy, shrineZ + dz, SUNFRUIT);
+        }
+      }
+    }
+    // Central pillar
+    for (let dy = 0; dy <= 10; dy += 1) {
+      world.set(shrineX, shrineY + 4 + dy, shrineZ, BARK);
+    }
+    shrineActive = true;
+    // Player position on shrine
+    player.x = shrineX + 0.5;
+    player.y = shrineY + 1;
+    player.z = shrineZ + 0.5;
+    player.pitch = -0.2;
+    // Camera at shrine
+    camera.position.set(shrineX, shrineY + 15, shrineZ - 3);
+    camera.lookAt(shrineX + 0.5, shrineY + 1, shrineZ + 0.5);
+    // HUD shows SUNFRUIT count
+    sunfruitScore = 1;
+    hud.updateSunfruitScore(sunfruitScore);
+    blightProgress = 0;
+    hud.updateBlightProgress(0);
+  } else {
+    // Default: title screen
+    setMode('title');
+    hud.showTitle();
+    playTitleMelody();
+    const target = [world.center.x + 0.5, 14, world.center.z + 0.5];
+    camera.position.set(target[0] + 46, target[1] + 18, target[2] + 46);
+    camera.lookAt(target[0], target[1], target[2]);
+  }
+  
+  // Render twice for screenshot consistency
   renderer.render(scene, camera);
   requestAnimationFrame(() => {
     renderer.render(scene, camera);

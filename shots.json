@@ -1,5 +1,6 @@
 [
-  { "name": "1-start.jpg", "query": "?shot=start&seed=7" },
-  { "name": "2-play.jpg", "query": "?shot=play&seed=7" },
-  { "name": "3-end.jpg", "query": "?shot=end&seed=7" }
+  { "name": "01-cover.png", "query": "?shot=cover&seed=7" },
+  { "name": "02-grow.png", "query": "?shot=grow&seed=7" },
+  { "name": "03-build.png", "query": "?shot=build&seed=7" },
+  { "name": "04-shrine.png", "query": "?shot=shrine&seed=7" }
 ]
