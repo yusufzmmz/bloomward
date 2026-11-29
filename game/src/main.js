@@ -571,15 +571,6 @@ function setupShots() {
       }
     }
 
-    // Knight stands on the shrine platform facing the shrine, poseNeutral.
-    const winKnight = createCharacter();
-    winKnight.name = 'gardener';
-    winKnight.position.set(shrineX, shrineY + 1, shrineZ + 0.5);
-    winKnight.rotation.y = 0;
-    poseNeutral(winKnight);
-    winKnight.scale.setScalar(1.0);
-    scene.add(winKnight);
-
     // Camera above and behind the shrine so the knight on the platform and the lit
     // shrine structure are both visible in the centre, with the senja sky behind them.
     camera.position.set(shrineX + 8, shrineY + 9, shrineZ + 8);
