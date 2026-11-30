@@ -9,6 +9,8 @@
 // Role in VINEWARD: this module owns the island mesh builder (buildIslandMesh) and the scene
 // backdrop helpers (createSkyDome, createClouds, createSea, createBlockHighlight, setSky). Its
 // block ids mirror world.js so the render layer stays independent of the data layer.
+// setSky()/setSkyBand() are the one night palette every staged night branch (cover, battle, win)
+// calls, so their horizons always match instead of drifting to black.
 
 import * as THREE from '../vendor/three.module.min.js';
 

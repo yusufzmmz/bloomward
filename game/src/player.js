@@ -5,6 +5,7 @@
 //
 // Role in VINEWARD: this module owns player movement and collision against the voxel world, and
 // supplies eye position + look direction that main.js uses for block targeting and the shrine check.
+// Shot staging bypasses this module entirely: the screenshot cameras in main.js are set by hand.
 
 const BODY = {
   width: 0.6,

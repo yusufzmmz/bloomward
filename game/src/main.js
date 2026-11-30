@@ -2,8 +2,9 @@
 // layer on top. The world is a voxel grid; a ray from the camera finds the targeted block, a thin
 // wireframe shows it, and clicks break or place against the face that was hit.
 //
-// ?seed=N fixes the world. ?shot=cover|grow|build|shrine (with &seed=7) stages a scene and paints
-// it twice for a screenshot, setting window.__shotReady when the frame is ready.
+// ?seed=N fixes the world. ?shot=cover|grow|build|shrine|together|battle|win|title (with &seed=7)
+// stages a scene and paints it twice for a screenshot, setting window.__shotReady when the frame is
+// ready. Each shot branch rebuilds the island mesh after its own world edits, so staged blocks show.
 
 // VINEWARD — witnessed rewrite.
 import * as THREE from '../vendor/three.module.min.js';
@@ -415,7 +416,6 @@ function setupShots() {
     scene.add(coverDragon);
 
     hud.showTitle();
-    hud.showShotCaption('Blocks you plant grow into towers. Climb them. Outgrow the Blight.');
     hud.showShotObjective('OBJECTIVE — Sunfruit 0/5 · Reach the Shrine\nThe Blight is coming');
   } else if (shot === 'grow') {
     // ---- ROBUST GROW STAGING ----
@@ -566,7 +566,7 @@ function setupShots() {
       for (let z = 15; z <= 33; z += 1) {
         if (x >= 22 && x <= 30 && z >= 20 && z <= 28) continue;
         if (x === 31 && z === 28) continue;
-        if (x === 27 && z === 30) continue;
+        if (x === 30 && z === 30) continue;
         for (let y = togetherSurfY + 2; y < world.sy; y += 1) {
           if (world.get(x, y, z) !== AIR) {
             world.set(x, y, z, AIR);
@@ -580,7 +580,8 @@ function setupShots() {
       world.set(x, togetherSurfY + 1, 33, SUNFRUIT_ID);
     }
     scene.fog = new THREE.Fog(0xBFE8D8, 45, 160);
-    hud.showShotCaption('THE GARDEN — four growth stages, seed to Sunfruit');
+    // Rebuild AFTER staging so the tower, growth strip and clearing actually reach the mesh.
+    rebuildIsland();
     hud.showShotObjective('OBJECTIVE — Sunfruit 2/5 · Reach the Shrine\nGrow. Climb. Gather.');
   } else if (shot === 'battle') {
     // ---- BATTLE STAGING (front-facing charge: legionary and wolf run toward camera) ----
@@ -599,18 +600,21 @@ function setupShots() {
       }
     }
 
-    applyWeather('senja');
-    setSky(0x1a1a3e, 0x241F4E);
-    setSkyBand(0x241F4E);
-    scene.fog = new THREE.Fog(0x2A2356, 45, 170);
-    rebuildIsland();
+    // Camera first: this eye point is what every actor below yaws toward.
+    const battleCamX = 24;
+    const battleCamZ = 18;
+    const battleCamY = surfY + 2.2;
+    world.set(battleCamX, surfY + 2, battleCamZ, AIR);
+    world.set(battleCamX, surfY + 3, battleCamZ, AIR);
+    camera.position.set(battleCamX, battleCamY, battleCamZ);
 
-    // Legionary at (23, surfY+1, 25.5), rotation.y = 0 (facing -Z, charging toward camera), low-angle view.
+    // Legionary standing in front of the lens; his front is aimed at the camera by construction.
+    const battleHeroX = 23.4;
+    const battleHeroZ = 25.4;
     const battleLegionary = createCharacter();
     battleLegionary.name = 'gardener';
-    battleLegionary.position.set(23, surfY + 1, 25.5);
-    battleLegionary.rotation.y = 0;
-    battleLegionary.rotation.x = 0.25;
+    battleLegionary.position.set(battleHeroX, surfY + 1, battleHeroZ);
+    battleLegionary.rotation.y = Math.atan2(battleCamX - battleHeroX, battleCamZ - battleHeroZ);
     poseNeutral(battleLegionary);
     battleLegionary.scale.setScalar(1.1);
     scene.add(battleLegionary);
@@ -632,30 +636,18 @@ function setupShots() {
     if (bT) bT.rotation.x = -0.12;
     if (bC) bC.rotation.x = 0.45;
 
-    // Legionary head turn — glance back over the shoulder.
-    const bHelmet = battleLegionary.getObjectByName('helmet');
-    if (bHelmet) bHelmet.rotation.y = -0.7;
-
-    // Wolf grounded at the legionary's right shoulder, same run direction (-Z, toward camera).
+    // Wolf grounded at the hero's right, stepped toward the camera so nothing hides him.
+    const battleToCam = Math.hypot(battleCamX - battleHeroX, battleCamZ - battleHeroZ) || 1;
+    const battleFwdX = (battleCamX - battleHeroX) / battleToCam;
+    const battleFwdZ = (battleCamZ - battleHeroZ) / battleToCam;
+    const battleWolfX = battleHeroX + battleFwdZ * 1.5 + battleFwdX * 0.6;
+    const battleWolfZ = battleHeroZ - battleFwdX * 1.5 + battleFwdZ * 0.6;
     const battleWolf = createWolf();
     battleWolf.name = 'wolf';
-    battleWolf.position.set(24, surfY + 1, 25.5);
-    battleWolf.rotation.y = 0;
-    battleWolf.rotation.x = 0.45;
+    battleWolf.position.set(battleWolfX, surfY + 1, battleWolfZ);
+    battleWolf.rotation.y = Math.atan2(battleCamX - battleWolfX, battleCamZ - battleWolfZ);
     battleWolf.scale.setScalar(1.2);
     scene.add(battleWolf);
-
-    // Wolf legs tucked toward the body (airborne).
-    const wLFL = battleWolf.getObjectByName('left-front-leg');
-    const wRFL = battleWolf.getObjectByName('right-front-leg');
-    const wLHL = battleWolf.getObjectByName('left-hind-leg');
-    const wRHL = battleWolf.getObjectByName('right-hind-leg');
-    const wBody = battleWolf.getObjectByName('body');
-    if (wLFL) wLFL.rotation.x = -0.9;
-    if (wRFL) wRFL.rotation.x = 0.9;
-    if (wLHL) wLHL.rotation.x = 0.9;
-    if (wRHL) wRHL.rotation.x = -0.9;
-    if (wBody) wBody.rotation.x = 0;
 
     // Defenders remaining, the sunfruit close to being won.
     sunfruitScore = 4;
@@ -663,43 +655,65 @@ function setupShots() {
     hud.updateSunfruitScore(sunfruitScore);
     hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
 
-    // Camera: shaft cleared at (24, camY-1..camY+1, 19), then positioned on that shaft.
-    const camY = world.topAt(24, 19) + 2.0;
-    world.set(24, camY - 1, 19, AIR);
-    world.set(24, camY, 19, AIR);
-    world.set(24, camY + 1, 19, AIR);
-    camera.position.set(24, camY, 19);
-    camera.lookAt(23.8, surfY + 1.7, 25.5);
-    camera.fov = 50;
+    // Frame both figures together.
+    camera.lookAt(
+      (battleHeroX + battleWolfX) / 2,
+      surfY + 1.9,
+      (battleHeroZ + battleWolfZ) / 2,
+    );
+    camera.fov = 52;
     camera.updateProjectionMatrix();
-    currentFov = 50;
+    camera.updateMatrixWorld();
+    currentFov = 52;
 
+    // The same night setter the cover branch uses, so the horizon is indigo, not black.
     applyWeather('senja');
-    setSky(0x2A2356, 0x2A2356);
-    setSkyBand(0x1a1a3e);
+    setSky(0x1a1a3e, 0x241F4E);
+    setSkyBand(0x241F4E);
     scene.fog = new THREE.Fog(0x2A2356, 45, 170);
-    rebuildIsland();
+    AMBIENT.intensity = 0.7;
+    // eslint-disable-next-line no-console
+    console.log(
+      'BATTLE_SKY top=#' + sky.material.uniforms.topColor.value.getHexString() +
+        ' horizon=#' + sky.material.uniforms.horizonColor.value.getHexString() +
+        ' band=#' + sky.material.uniforms.horizonBandColor.value.getHexString(),
+    );
 
-    // Meteors: 5 bright streaks inside the battle camera frustum.
+    // Meteors: 5 fixed camera-relative streaks at 18 units along the view axis, upper frame.
+    const battleFwd = new THREE.Vector3();
+    camera.getWorldDirection(battleFwd);
+    const battleRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const battleUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     const battleMeteors = [
-      [20, 5, 22],
-      [22, 7, 24],
-      [24, 4, 26],
-      [26, 8, 23],
-      [28, 6, 25],
+      [-9.0, 4.0],
+      [-4.5, 6.4],
+      [0.0, 5.2],
+      [4.6, 7.2],
+      [9.2, 4.4],
     ];
     for (let i = 0; i < battleMeteors.length; i += 1) {
-      const [mx, myOff, mz] = battleMeteors[i];
-      const my = surfY + 3 + myOff;
-      const len = 12 + i;
-      const geo = new THREE.BoxGeometry(0.35, 0.35, len);
+      const [ox, oy] = battleMeteors[i];
+      const geo = new THREE.BoxGeometry(0.35, 0.35, 12);
       const mat = new THREE.MeshBasicMaterial({ color: 0xffe8c8 });
       const meteor = new THREE.Mesh(geo, mat);
-      meteor.position.set(mx, my, mz);
+      meteor.position
+        .copy(camera.position)
+        .addScaledVector(battleFwd, 18)
+        .addScaledVector(battleRight, ox)
+        .addScaledVector(battleUp, oy);
       meteor.rotation.x = Math.PI / 2 + 0.3;
       meteor.rotation.y = -Math.PI / 2;
       meteor.rotation.z = 0.3;
       scene.add(meteor);
+    }
+
+    // Clear the distant canopy where the meteor band sits so the streaks read against the sky.
+    for (let x = 14; x <= 34; x += 1) {
+      for (let z = 34; z <= 39; z += 1) {
+        for (let y = surfY + 3; y < world.sy; y += 1) {
+          if (world.get(x, y, z) === LEAVES) world.set(x, y, z, AIR);
+        }
+      }
     }
 
     // Blight edge along the east rim of the clearing, the purple the runners are fleeing from.
@@ -707,9 +721,7 @@ function setupShots() {
       world.set(36, surfY + 1, z, BLAIRD);
     }
 
-    // eslint-disable-next-line no-console
-    console.log('CAM_BLOCK=' + world.get(24, camY, 19));
-    hud.showShotCaption('THE CHASE — the Blight at 79%');
+    rebuildIsland();
     hud.showShotObjective('OBJECTIVE — Sunfruit 4/5 · Reach the Shrine\nBlight 79% — RUN');
   } else if (shot === 'win') {
     // ---- WIN STAGING (temple interior vs rampaging bull, senja, Sunfruit 5 / Blight 0%) ----
@@ -743,29 +755,52 @@ function setupShots() {
     // Small Roman temple around the platform; the 3x3 SUNFRUIT stays untouched.
     buildTemple(world, surfY, shrineX, shrineZ);
 
-    // Defender on the shrine platform, facing the bull across the cella.
+    // Camera relative to the shrine, so the frame is fixed before anything is placed under it.
+    const winCamX = 26;
+    const winCamY = world.topAt(26, 24) + 9;
+    const winCamZ = 24 - 13;
+
+    // Clear LEAVES in the cone between that camera and the shrine so the temple reads clean.
+    for (let t = 0; t <= 1.0001; t += 0.05) {
+      const px = Math.round(winCamX + (26 - winCamX) * t);
+      const py = Math.round(winCamY + (world.topAt(26, 24) + 2 - winCamY) * t);
+      const pz = Math.round(winCamZ + (24 - winCamZ) * t);
+      for (let dx = -3; dx <= 3; dx += 1) {
+        for (let dy = -3; dy <= 3; dy += 1) {
+          for (let dz = -3; dz <= 3; dz += 1) {
+            const bx = px + dx;
+            const by = py + dy;
+            const bz = pz + dz;
+            if (world.get(bx, by, bz) === LEAVES) world.set(bx, by, bz, AIR);
+          }
+        }
+      }
+    }
+
+    // Defender standing ON the gold platform, front to the camera.
     const winLegionary = createCharacter();
     winLegionary.name = 'gardener';
-    winLegionary.position.set(24.5, shrineY + 1, 23);
-    winLegionary.rotation.y = Math.PI / 2;
+    winLegionary.position.set(25.2, shrineY + 1, 23.4);
+    winLegionary.rotation.y = Math.atan2(winCamX - 25.2, winCamZ - 23.4);
     poseNeutral(winLegionary);
     winLegionary.scale.setScalar(1.0);
     scene.add(winLegionary);
 
-    // Rampaging bull facing the legionary from the other side of the cella.
+    // Rampaging bull on the same gold platform, also yawed at the camera.
     const winBull = createBull();
     winBull.name = 'bull';
-    winBull.position.set(27.5, shrineY + 1, 25);
-    winBull.rotation.y = -Math.PI / 2;
+    winBull.position.set(26.9, shrineY + 1, 24.6);
+    winBull.rotation.y = Math.atan2(winCamX - 26.9, winCamZ - 24.6);
     poseRampage(winBull);
+    winBull.scale.setScalar(0.75);
     scene.add(winBull);
 
-    // Camera pulled back and up to frame the full 7×7 temple ring, gold platform, legionary and bull.
-    camera.position.set(32, shrineY + 6, 32);
-    camera.lookAt(26, shrineY + 1.5, 24);
-    camera.fov = 40;
+    // Frame the whole 7x7 temple ring, the gold platform and both figures.
+    camera.position.set(winCamX, winCamY, winCamZ);
+    camera.lookAt(26, world.topAt(26, 24) + 2, 24);
+    camera.fov = 58;
     camera.updateProjectionMatrix();
-    currentFov = 40;
+    currentFov = 58;
 
     applyWeather('senja');
     setSky(0x1a1a3e, 0x241F4E);
@@ -812,7 +847,6 @@ function setupShots() {
     hud.showGame();
     hud.hidePause();
     hud.showWinScreen('The shrine is held — Sunfruit 5/5', 42);
-    hud.showShotCaption('THE SHRINE IS HELD — Sunfruit 5/5');
     hud.showShotObjective('OBJECTIVE — Sunfruit 5/5 · Reach the Shrine\nShrine held — the garden endures');
   } else if (shot === 'title') {
     stageCover();
@@ -1078,13 +1112,14 @@ function stageTogether() {
     }
   }
 
-  // Growth strip: four stages seed to Sunfruit along x = 18, 21, 24, 27 at z = 30.
+  // Growth strip: four stages seed to Sunfruit along x = 24, 26, 28, 30 at z = 30. Kept on
+  // the tower side of the clearing so the whole row sits inside the together camera's frame.
   for (let i = 0; i < 4; i += 1) {
-    const x = 18 + i * 3;
+    const x = 24 + i * 2;
     const z = 30;
     world.set(x, surfY + 1, z, PLANT_STAGES[i]);
   }
-  world.set(27, surfY + 2, 30, SUNFRUIT_ID);
+  world.set(30, surfY + 2, 30, SUNFRUIT_ID);
 
   // Climbing tower at (31, z 28): a grown column of plant stages with a ledge and crown.
   for (let h = 1; h <= 8; h += 1) {
@@ -1097,21 +1132,43 @@ function stageTogether() {
   // SUNFRUIT crown at the top.
   world.set(31, surfY + 9, 28, SUNFRUIT_ID);
 
-  // Climber legionary standing on the ledge, facing the tower.
+  // Climber off the treetop: on the ground at the tower's base, front to the camera.
   const climber = createCharacter();
   climber.name = 'gardener';
-  climber.position.set(30, surfY + 5, 28);
-  climber.rotation.y = Math.PI / 2;
+  climber.position.set(28, surfY + 1, 32);
+  climber.rotation.y = Math.atan2(21 - 28, 38 - 32);
   poseNeutral(climber);
   climber.scale.setScalar(1.0);
   scene.add(climber);
 
-  // Camera aimed at the tower (31, 28) and growth strip (z=30) so both read in frame.
-  camera.position.set(20, surfY + 12, 40);
-  camera.lookAt(26, surfY + 3, 28);
-  camera.fov = 50;
+  // Camera relative to the tower at (31, 28): tower + (-10, +7, +10), aimed at mid-height,
+  // with the growth strip at z=30 inside the same 60-degree frame.
+  const towerX = 31;
+  const towerZ = 28;
+  const towerMidY = surfY + 5;
+  camera.position.set(towerX - 10, surfY + 7, towerZ + 10);
+  camera.lookAt(towerX, towerMidY, towerZ);
+  camera.fov = 60;
   camera.updateProjectionMatrix();
-  currentFov = 50;
+  currentFov = 60;
+
+  // Extend the tree clearing along the camera→tower sightline (outside the flattened platform).
+  for (let t = 0; t <= 0.75; t += 0.05) {
+    const px = Math.round(21 + (towerX - 21) * t);
+    const py = Math.round(surfY + 7 + (towerMidY - (surfY + 7)) * t);
+    const pz = Math.round(38 + (towerZ - 38) * t);
+    for (let dx = -2; dx <= 2; dx += 1) {
+      for (let dy = -2; dy <= 2; dy += 1) {
+        for (let dz = -2; dz <= 2; dz += 1) {
+          const bx = px + dx;
+          const by = py + dy;
+          const bz = pz + dz;
+          const id = world.get(bx, by, bz);
+          if (id === LEAVES || id === BARK) world.set(bx, by, bz, AIR);
+        }
+      }
+    }
+  }
 
   // Debug: world-data counts for the tower and growth strip cells.
   {
@@ -1122,10 +1179,10 @@ function stageTogether() {
     console.log('TOWER_BLOCKS=' + towerN);
     let stripN = 0;
     for (let i = 0; i < 4; i += 1) {
-      const x = 18 + i * 3;
+      const x = 24 + i * 2;
       if (world.get(x, surfY + 1, 30) !== AIR) stripN += 1;
     }
-    if (world.get(27, surfY + 2, 30) !== AIR) stripN += 1;
+    if (world.get(30, surfY + 2, 30) !== AIR) stripN += 1;
     console.log('STRIP_BLOCKS=' + stripN);
   }
 
@@ -1244,17 +1301,9 @@ function setFov(value) {
   camera.updateProjectionMatrix();
 }
 
+// One rebuild path for every shot branch: dispose the old geometry, build the mesh once.
 function rebuildIsland() {
-  scene.remove(island);
-  island.geometry.dispose();
-  island.material.dispose();
-  island.geometry = buildIslandMesh(world).geometry;
-  island.material = new THREE.MeshLambertMaterial({ vertexColors: true });
-  island.geometry.setAttribute('position', buildIslandMesh(world).geometry.getAttribute('position'));
-  island.geometry.setAttribute('color', buildIslandMesh(world).geometry.getAttribute('color'));
-  island.geometry.setAttribute('normal', buildIslandMesh(world).geometry.getAttribute('normal'));
-  island.geometry.computeBoundingSphere();
-  scene.add(island);
+  rebuildIslandMesh();
 }
 
 // Simpler: replace the whole mesh rather than surgically copying attributes.

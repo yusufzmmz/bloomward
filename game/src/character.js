@@ -5,6 +5,7 @@
 // shoulder, a gladius (short wide blade with a small gold guard) in the right hand, a tall
 // rectangular scutum shield on the left arm, and strapped caligae sandals on the feet.
 // Exported as a Three.js Group that staging shots can position and rotate anywhere on the island.
+// The model faces +Z, so staging points it at a camera with rotation.y = atan2(camX - x, camZ - z).
 // The body keeps the genre's standard blocky humanoid shape (boxy head, straight rectangular
 // torso, arms and legs); the Roman identity is in the clothing and accessories, not in copying
 // any existing character's face or outfit.

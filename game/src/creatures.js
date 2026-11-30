@@ -2,6 +2,9 @@
 // creatures.js — the Blight Husk, an original shambling vine-creature made from boxes. It is not
 // copied from any existing game. It walks slowly across the island toward a target, chases the
 // nearest plant (or the player when there are no plants), and eats plants it reaches.
+//
+// Role in VINEWARD: owns the husk AI and the shot actors (wolf, bull, dragon). Each model faces +Z,
+// so staging yaws them with rotation.y = atan2(camX - x, camZ - z) to meet the camera.
 
 import * as THREE from '../vendor/three.module.min.js';
 

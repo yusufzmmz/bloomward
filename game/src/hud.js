@@ -4,6 +4,7 @@
 //
 // Role in VINEWARD: this module owns every on-screen text element — title screen, pause overlay,
 // hotbar slots, the Sunfruit score and Blight percentage readouts, and the in-game message line.
+// There is deliberately no shot-caption pill: staged frames read from the game HUD alone.
 
 const byId = (id) => document.getElementById(id);
 
@@ -204,17 +205,6 @@ export function createHud() {
         // Centre by removing padding/margin offsets — set hotbar justify-content.
         hotbar.style.justifyContent = 'center';
       }
-    },
-
-    /**
-     * Show a shot caption pill (screenshot sheets only, never in normal play).
-     * Fills + shows the hidden #shotCaption element with the given text.
-     */
-    showShotCaption(text) {
-      const el = byId('shotCaption');
-      if (!el) return;
-      el.textContent = text;
-      el.style.display = 'block';
     },
 
     /**
