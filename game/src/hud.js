@@ -205,5 +205,16 @@ export function createHud() {
         hotbar.style.justifyContent = 'center';
       }
     },
+
+    /**
+     * Show a shot caption pill (screenshot sheets only, never in normal play).
+     * Fills + shows the hidden #shotCaption element with the given text.
+     */
+    showShotCaption(text) {
+      const el = byId('shotCaption');
+      if (!el) return;
+      el.textContent = text;
+      el.style.display = 'block';
+    },
   };
 }

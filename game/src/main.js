@@ -326,6 +326,9 @@ function setupShots() {
       }
     }
 
+    // stageCover() mutations: mature canopy, sunfruit dots, purple blight edge.
+    stageCover();
+
     // Small Roman temple at (26, 24) visible in the distance.
     buildTemple(world, surfY, 26, 24);
 
@@ -334,13 +337,22 @@ function setupShots() {
       world.set(x, surfY + 1, 33, SUNFRUIT_ID);
     }
 
-    // stageCover() mutations: mature canopy, sunfruit dots, purple blight edge.
-    stageCover();
+    // Clear the sky above the platform so the frame reads clean, except inside the temple box.
+    for (let x = 17; x <= 35; x += 1) {
+      for (let z = 15; z <= 33; z += 1) {
+        if (x >= 22 && x <= 30 && z >= 20 && z <= 28) continue;
+        for (let y = surfY + 2; y < world.sy; y += 1) {
+          if (world.get(x, y, z) !== AIR) {
+            world.set(x, y, z, AIR);
+          }
+        }
+      }
+    }
 
     // ---- COVER ACTORS: legionary large front-centre, bull beside/behind ----
     const coverLegionary = createCharacter();
     coverLegionary.name = 'gardener';
-    coverLegionary.position.set(21, world.topAt(21, 27) + 1, 27);
+    coverLegionary.position.set(23, world.topAt(23, 27) + 1, 27);
     coverLegionary.rotation.y = Math.PI * 0.8;
     poseNeutral(coverLegionary);
     coverLegionary.scale.setScalar(1.6);
@@ -348,14 +360,14 @@ function setupShots() {
 
     const coverBull = createBull();
     coverBull.name = 'bull';
-    coverBull.position.set(25, world.topAt(25, 29) + 1, 29);
-    coverBull.rotation.y = Math.PI;
+    coverBull.position.set(26.5, world.topAt(26.5, 29) + 1, 29);
+    coverBull.rotation.y = 0;
     coverBull.scale.setScalar(1.5);
     scene.add(coverBull);
 
-    // ---- COVER CAMERA: elevated three-quarter island vista ----
-    camera.position.set(40, surfY + 13, 44);
-    camera.lookAt(24, surfY + 2, 24);
+    // ---- COVER CAMERA ----
+    camera.position.set(37, surfY + 10, 41);
+    camera.lookAt(25, surfY + 2, 24);
     camera.fov = 55;
     camera.updateProjectionMatrix();
     currentFov = 55;
@@ -364,6 +376,7 @@ function setupShots() {
     scene.fog = new THREE.Fog(0xE8A37C, 45, 160);
 
     hud.showTitle();
+    hud.showShotCaption('Blocks you plant grow into towers. Climb them. Outgrow the Blight.');
   } else if (shot === 'grow') {
     // ---- ROBUST GROW STAGING ----
     // Staging platform on centre (24, 24): flatten x in 12..36, z in 16..32.
@@ -513,7 +526,20 @@ function setupShots() {
     for (let x = 18; x <= 30; x += 2) {
       world.set(x, togetherSurfY + 1, 33, SUNFRUIT_ID);
     }
+
+    // Clear the sky above the platform so the frame reads clean, except inside the temple box.
+    for (let x = 17; x <= 35; x += 1) {
+      for (let z = 15; z <= 33; z += 1) {
+        if (x >= 22 && x <= 30 && z >= 20 && z <= 28) continue;
+        for (let y = togetherSurfY + 2; y < world.sy; y += 1) {
+          if (world.get(x, y, z) !== AIR) {
+            world.set(x, y, z, AIR);
+          }
+        }
+      }
+    }
     scene.fog = new THREE.Fog(0xBFE8D8, 45, 160);
+    hud.showShotCaption('THE GARDEN — four growth stages, seed to Sunfruit');
   } else if (shot === 'battle') {
     // ---- BATTLE STAGING (front-facing charge: legionary and wolf run toward camera) ----
     const C = { x: 24, z: 24 };
@@ -605,6 +631,7 @@ function setupShots() {
 
     // eslint-disable-next-line no-console
     console.log('CAM_BLOCK=' + world.get(24, camY, 19));
+    hud.showShotCaption('THE CHASE — the Blight at 79%');
   } else if (shot === 'win') {
     // ---- WIN STAGING (temple interior vs rampaging bull, senja, Sunfruit 5 / Blight 0%) ----
     const C = { x: 24, z: 24 };
@@ -655,11 +682,11 @@ function setupShots() {
     scene.add(winBull);
 
     // Camera inside the colonnade looking across the cella at both fighters.
-    camera.position.set(24, shrineY + 7, 26);
-    camera.lookAt(26, shrineY + 1.5, 24);
-    camera.fov = 48;
+    camera.position.set(22.3, shrineY + 2.6, 24);
+    camera.lookAt(26.5, shrineY + 1.8, 24);
+    camera.fov = 50;
     camera.updateProjectionMatrix();
-    currentFov = 48;
+    currentFov = 50;
 
     applyWeather('senja');
     scene.fog = new THREE.Fog(0xE8A37C, 45, 160);
@@ -682,6 +709,7 @@ function setupShots() {
     hud.hideTitle();
     hud.showGame();
     hud.hidePause();
+    hud.showShotCaption('THE SHRINE IS HELD — Sunfruit 5/5');
   } else if (shot === 'title') {
     stageCover();
     const C = { x: 24, z: 24 };
@@ -947,6 +975,14 @@ function stageTogether() {
     }
   }
 
+  // Growth strip: four stages seed to Sunfruit along x = 18, 21, 24, 27 at z = 30.
+  for (let i = 0; i < 4; i += 1) {
+    const x = 18 + i * 3;
+    const z = 30;
+    world.set(x, surfY + 1, z, PLANT_STAGES[i]);
+  }
+  world.set(27, surfY + 2, 30, SUNFRUIT_ID);
+
   // Legionary, facing the temple across the foreground.
   const legionary = createCharacter();
   legionary.name = 'gardener';
@@ -966,11 +1002,11 @@ function stageTogether() {
     applyWeather('cerah');
     scene.fog = new THREE.Fog(0xBFE8D8, 45, 160);
 
-    hud.updateSunfruitScore(1);
-    hud.updateBlightProgress(25);
+    hud.updateSunfruitScore(2);
+    hud.updateBlightProgress(35);
 
-    sunfruitScore = 1;
-    blightProgress = Math.round(WORLD.radius * 0.25);
+    sunfruitScore = 2;
+    blightProgress = Math.round(WORLD.radius * 0.35);
     blightAccumulator = 0;
     growthAccumulator = 0;
     blightWarned50 = false;
@@ -1014,47 +1050,47 @@ function buildTemple(world, surfY, shrineX, shrineZ) {
   }
   world.set(shrineX, surfY + 9, shrineZ, AIR);
 
-  // Columns around the platform edge: four on the corners of a 5x5 ring just outside the
-  // 3x3 platform. Columns run from the ground (surfY) up to the roof slab.
+  // Columns around the platform edge: columns at (shrineX±3, shrineZ±3) on the corners of a
+  // 7x7 ring just outside the 3x3 platform. Columns run from the ground (surfY) up to the
+  // roof slab at surfY+6.
   const colPositions = [
-    [shrineX - 2, shrineZ - 2],
-    [shrineX + 2, shrineZ - 2],
-    [shrineX - 2, shrineZ + 2],
-    [shrineX + 2, shrineZ + 2],
+    [shrineX - 3, shrineZ - 3],
+    [shrineX + 3, shrineZ - 3],
+    [shrineX - 3, shrineZ + 3],
+    [shrineX + 3, shrineZ + 3],
   ];
-  const colTop = surfY + 5;
+  const colTop = surfY + 6;
   for (const [cx, cz] of colPositions) {
     for (let y = surfY; y <= colTop; y += 1) {
-      world.set(cx, y, cz, BARK);
+      world.set(cx, y, cz, STONE);
     }
   }
 
-  // A flat roof slab above the columns — a ring (the perimeter of the 5x5, x in
-  // shrineX-2..shrineX+2, z in shrineZ-2..shrineZ+2, but only the outer ring), so the
-  // 3x3 interior (the platform + the cella) stays open and reachable from the front.
-  const roofY = surfY + 6;
-  for (let x = shrineX - 2; x <= shrineX + 2; x += 1) {
-    for (let z = shrineZ - 2; z <= shrineZ + 2; z += 1) {
-      if (x === shrineX - 2 || x === shrineX + 2 || z === shrineZ - 2 || z === shrineZ + 2) {
-        world.set(x, roofY, z, BARK);
+  // A flat roof ring above the columns — the perimeter of the 7x7 (x in shrineX-3..shrineX+3,
+  // z in shrineZ-3..shrineZ+3, outer ring only), at surfY+7, so the 3x3 interior (the platform
+  // + the cella) stays open and reachable from the front.
+  const roofY = surfY + 7;
+  for (let x = shrineX - 3; x <= shrineX + 3; x += 1) {
+    for (let z = shrineZ - 3; z <= shrineZ + 3; z += 1) {
+      if (x === shrineX - 3 || x === shrineX + 3 || z === shrineZ - 3 || z === shrineZ + 3) {
+        world.set(x, roofY, z, STONE);
       }
     }
   }
 
-  // A stepped triangular pediment on the front face (+Z side: z = shrineZ + 2), sitting on
-  // the front edge of the roof ring and stepping up to a point — a small gable. The front
-  // face is the side the camera looks at in the shrine and win shots.
-  const pedimentZ = shrineZ + 2;
-  // Base row of the pediment (on the roof ring front edge, surfY+6).
+  // A stepped triangular pediment on the front face (+Z side: z = shrineZ + 3), stepping up
+  // to surfY+9. The front face is the side the camera looks at in the shrine and win shots.
+  const pedimentZ = shrineZ + 3;
+  // Base row of the pediment (on the roof ring front edge, surfY+7).
+  for (let x = shrineX - 3; x <= shrineX + 3; x += 1) {
+    world.set(x, roofY, pedimentZ, STONE);
+  }
+  // First step up (surfY+8).
   for (let x = shrineX - 2; x <= shrineX + 2; x += 1) {
-    world.set(x, roofY, pedimentZ, BARK);
+    world.set(x, roofY + 1, pedimentZ, STONE);
   }
-  // First step up (surfY+7).
-  for (let x = shrineX - 1; x <= shrineX + 1; x += 1) {
-    world.set(x, roofY + 1, pedimentZ, BARK);
-  }
-  // Apex (surfY+8).
-  world.set(shrineX, roofY + 2, pedimentZ, BARK);
+  // Apex (surfY+9).
+  world.set(shrineX, roofY + 2, pedimentZ, STONE);
 }
 
 // ---- main loop ----------------------------------------------------------------------------------
