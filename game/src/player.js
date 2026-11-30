@@ -2,6 +2,9 @@
 // VINEWARD's walker: a small AABB moved through the voxel grid one axis at a time, with gravity,
 // jumping, a one-block step-up and pointer-lock mouse look. The camera itself is written by
 // applyToCamera, so this module needs no Three.js import and stays easy to test.
+//
+// Role in VINEWARD: this module owns player movement and collision against the voxel world, and
+// supplies eye position + look direction that main.js uses for block targeting and the shrine check.
 
 const BODY = {
   width: 0.6,

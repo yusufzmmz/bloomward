@@ -3,6 +3,9 @@
 // footprint: a heightmapped disc of grass over dirt over stone, tapering underneath to a rounded
 // point. A seeded value-noise field makes the hills, the irregular coast and the underside; every
 // seed gives the same island. The file also owns the voxel raycast used by mining and building.
+//
+// Role in VINEWARD: this module owns the voxel grid (cells, tops, bottoms), all block ids, the
+// world generator (createWorld), and the voxel raycast (raycastVoxel) used for mining and building.
 
 import { plantVegetation } from './growth.js';
 

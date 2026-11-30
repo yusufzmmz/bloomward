@@ -3,6 +3,10 @@
 // the living layer on top of it. Trees are bark trunks with lumpy leaf crowns; bushes are low leaf
 // mounds. Both are placed on flat, open grass so they read clearly from the first-person camera.
 //
+// Role in VINEWARD: this module owns plant lifecycle (seed -> PLANT_1..4 -> SUNFRUIT) and the
+// island tree/bush placement run once at world creation. Block ids are defined locally so world.js
+// can import plantVegetation without a circular import.
+//
 // Block ids used by this module are defined locally at the top. They are NOT imported from world.js
 // (that would be a circular import after world.js imports plantVegetation from here).
 

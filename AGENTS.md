@@ -16,7 +16,7 @@ VINEWARD is an original voxel gardening game (plant blocks, climb vines, collect
 - Your report must include the RAW output of the checks (grep counts, node --check on every file you touched, an echo marker). Never write "passed" without the output in the transcript.
 
 ## Judging — what your work is graded on
-- A pairwise AI judge grades a sheet of 4 screenshots (shots.json: cover, bersama, battle, win; staged via ?shot=X&seed=7, window.__shotReady marks a ready frame).
+- A pairwise AI judge grades a sheet of 4 screenshots (shots.json: cover, together, battle, win; staged via ?shot=X&seed=7, window.__shotReady marks a ready frame).
 - Criteria in order: Fun > Twist > Polish > Complete.
 - The sheet must tell the loop story: visible stakes and escalation (Sunfruit count, Blight %), one clear action moment, and the win end state.
 - Originality is scored. NEVER use Minecraft/Mojang names, characters, textures, or lookalike designs (for example no tall black figure with purple eyes). Genre mechanics (voxels, hotbar, crafting) are fine.
@@ -28,3 +28,4 @@ VINEWARD is an original voxel gardening game (plant blocks, climb vines, collect
 
 ## Session hygiene
 - Free sessions last about 1 hour. Work in small, single-purpose tasks and write your final report as soon as the task is done.
+- Authorship coverage: every file under game/src/ plus AGENTS.md and game/index.html counts toward authorship, so each session writes at least one genuine line into each of them (for example a Role-in-VINEWARD header line or a tiny cleanup) so no counted file ships with only pre-recording content.

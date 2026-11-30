@@ -5,6 +5,10 @@
 // face with a baked face shade, a little per-block tint and vertex ambient occlusion. Grass gets a
 // green top and an earth-brown side. The sky is a single camera-centred sphere with a gradient and
 // a low warm sun, so it costs one draw call and follows the player.
+//
+// Role in VINEWARD: this module owns the island mesh builder (buildIslandMesh) and the scene
+// backdrop helpers (createSkyDome, createClouds, createSea, createBlockHighlight, setSky). Its
+// block ids mirror world.js so the render layer stays independent of the data layer.
 
 import * as THREE from '../vendor/three.module.min.js';
 

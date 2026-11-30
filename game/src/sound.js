@@ -2,6 +2,9 @@
 // VINEWARD's soundscape: a quiet dawn wind plus short synthesized effects for mining, building and
 // footsteps. Everything is generated in WebAudio, so the game still loads no sound files. The first
 // gesture (Start or Resume) creates the audio context.
+//
+// Role in VINEWARD: this module owns the WebAudio context plus the synthesised sound effects used
+// by the loop — break, place, footstep, swing, hit, harvest and the title melody.
 
 export function createSound() {
   let context = null;

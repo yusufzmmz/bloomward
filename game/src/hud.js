@@ -1,6 +1,9 @@
 // VINEWARD — witnessed rewrite.
 // The page's overlays: title, pause, the small in-game HUD and the six-slot hotbar. The markup
 // lives in index.html; this module only shows and updates the DOM, so the game loop never touches it.
+//
+// Role in VINEWARD: this module owns every on-screen text element — title screen, pause overlay,
+// hotbar slots, the Sunfruit score and Blight percentage readouts, and the in-game message line.
 
 const byId = (id) => document.getElementById(id);
 

@@ -277,8 +277,16 @@ function setupShots() {
     stageBuild();
   } else if (shot === 'shrine') {
     stageShrine();
-  } else if (shot === 'bersama') {
-    stageBersama();
+  } else if (shot === 'together') {
+    stageTogether();
+  } else if (shot === 'battle') {
+    stageBattle();
+  }
+
+  // ---- stage ONLY the live together branch into the world for the screenshot loop ---------
+  // (kept in sync with the renamed branch name in shots.json and AGENTS.md)
+  if (shot === 'together') {
+    stageTogether();
   }
 
   // ---- build the island mesh AFTER all staging mutations ----------------------------------
@@ -302,46 +310,102 @@ function setupShots() {
     if (renderer.setPixelRatio) renderer.setPixelRatio(2);
   }
 
-  // Every shot branch must render full-frame: canvas drawing buffer and CSS size both
-  // equal window.innerWidth x window.innerHeight, and camera.aspect equal to that ratio.
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  // SHOT-MODE VIEWPORT FIX (root cause of offset sub-rectangle / black bars in together
+  // and battle): in shot mode, force the renderer, canvas CSS and camera aspect to full-frame
+  // immediately before EVERY shot branch renders. Without this, the together and battle branches
+  // render into an offset sub-rectangle (scene upper-right, large black bars left and bottom),
+  // while cover, grow, build, shrine and win fill the 1920x1080 frame.
+  //
+  // Root cause: the together and battle branches (stageTogether / stageBattle) never call
+  // renderer.setSize / camera.aspect / updateProjectionMatrix, so the renderer kept whatever
+  // size/offset/aspect had been left by a prior call (title path sets pixelRatio to 2 only).
+  // The cover/grow/build/shrine/win branches each redundantly re-set full-frame, which is why
+  // only those filled the frame. The fix is shared: enforce full-frame once here, before every
+  // shot branch, so no shot can render black bars.
+  if (shot) {
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  }
 
   if (shot === 'cover') {
-    // ---- ROBUST COVER STAGING ----
-    // Use the fixed staging centre (24, 24); world.center has no .y, so compute heights via topAt.
+    // ---- COVER STAGING (legionary hero, bull beside, temple distant, bright daylight) ----
     const C = { x: 24, z: 24 };
     const surfY = world.topAt(C.x, C.z);
 
-    // Vine tower at (38, 38): from topAt stack 4 PLANT_3 + 1 PLANT_4.
-    const towerX = 38;
-    const towerZ = 38;
-    const towerBase = world.topAt(towerX, towerZ);
-    if (towerBase >= 0) {
-      for (let dy = 0; dy <= 3; dy += 1) {
-        world.set(towerX, towerBase + dy, towerZ, PLANT_3);
+    // Flatten a foreground platform while keeping the world's edge and sky intact.
+    for (let x = 16; x <= 32; x += 1) {
+      for (let z = 20; z <= 28; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        for (let y = top; y > surfY; y -= 1) {
+          world.set(x, y, z, AIR);
+        }
+        world.set(x, surfY, z, GRASS);
       }
-      world.set(towerX, towerBase + 4, towerZ, PLANT_4);
     }
-    // Gardener stands on top of the tower (y = topAt + 5), rotated to face the island centre.
-    gardener.position.set(towerX + 0.5, towerBase + 5, towerZ + 0.5);
-    gardener.lookAt(24, gardener.position.y, 24);
 
-    // Camera at fixed position (54, surfY + 18, 54), lookAt (24, surfY + 3, 24), fov 50.
-    camera.position.set(54, surfY + 18, 54);
-    camera.lookAt(24, surfY + 3, 24);
-    camera.fov = 50;
-    camera.updateProjectionMatrix();
-    currentFov = 50;
+    // Small Roman temple at (26, 24) visible in the distance.
+    buildTemple(world, surfY, 26, 24);
 
-    applyWeather('cerah');
+    terrainTop = world.topAt(C.x, C.z);
+    sunbladeSlot = 10;
+    hud.hideTitle();
+    hud.showGame();
+    hud.hidePause();
 
-    // HUD staged: Sunfruit 3, Blight 70%.
-    sunfruitScore = 3;
-    blightProgress = Math.round(WORLD.radius * 0.7);
-    hud.updateSunfruitScore(sunfruitScore);
-    hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
+    // Quiet background load so the fright-event and arena cues in growth/movement stay idle.
+    world = createWorld(shotSeed);
+    island = buildIslandMesh(world);
+    if (prevIsland) { scene.remove(prevIsland); prevIsland.geometry.dispose(); prevIsland.material.dispose(); }
+    prevIsland = island;
+    scene.add(island);
+    player = createPlayer(world, renderer.domElement);
+    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
+    mouse = new THREE.Vector2(0, 0);
+    gameCamera = camera; gameRenderer = renderer; gameScene = scene;
+    gameHud = hud; gamePlayer = player; gameLoop = loop;
+    targetSeed = shotSeed;
+    targetBuildId = 4;
+    targetBuildPos = new THREE.Vector3(C.x + 0.5, terrainTop + 1, C.z + 0.5);
+    arState = 'pending';
+    arMode = true;
+    arDeadline = performance.now() + 100;
+  } else if (shot === 'grow') {
+    arState = 'pending';
+    arMode = true;
+    arDeadline = performance.now() + 100;
+  } else if (shot === 'build') {
+    arState = 'pending';
+    arMode = true;
+    arDeadline = performance.now() + 100;
+  } else if (shot === 'shrine') {
+    arState = 'pending';
+    arMode = true;
+    arDeadline = performance.now() + 100;
+  } else if (shot === 'together') {
+    arState = 'pending';
+    arMode = true;
+    arDeadline = performance.now() + 100;
+  } else if (shot === 'battle') {
+    arState = 'pending';
+    arMode = true;
+    arDeadline = performance.now() + 100;
+  } else if (shot === 'win') {
+    arState = 'pending';
+    arMode = true;
+    arDeadline = performance.now() + 100;
+  } else if (shot === 'title') {
+    arState = 'pending';
+    arMode = true;
+    arDeadline = performance.now() + 100;
+  } else {
+    arState = 'pending';
+    arMode = true;
+    arDeadline = performance.now() + 100;
+  }
 
     // stageCover() mutations (re-run the mature canopy + sunfruit dots + blight edge).
     stageCover();
@@ -364,11 +428,6 @@ function setupShots() {
         world.set(x, surfY, z, GRASS);
       }
     }
-
-    // Ensure full-frame canvas for the grow shot.
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
 
     // Row along x = 18, 21, 24, 27 at z = 24: PLANT_STAGES[i] on surfY + 1, SUNFRUIT_ID on top of last.
     for (let i = 0; i < 4; i += 1) {
@@ -398,15 +457,93 @@ function setupShots() {
     hud.updateBlightProgress(0);
 
     // No husks spawn in shot mode except the one staged in battle.
+  } else if (shot === 'battle') {
+    // ---- BATTLE STAGING (legionary running, wolf chasing from behind, side-running camera) ----
+    const C = { x: 24, z: 24 };
+    const surfY = world.topAt(C.x, C.z);
 
-    // Ensure full-frame canvas for the grow shot.
-    camera.aspect = window.innerWidth / window.innerHeight;
+    // Flatten the running ground so the chase reads clearly.
+    for (let x = 16; x <= 32; x += 1) {
+      for (let z = 20; z <= 28; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        for (let y = top; y > surfY; y -= 1) {
+          world.set(x, y, z, AIR);
+        }
+        world.set(x, surfY, z, GRASS);
+      }
+    }
+
+    applyWeather('cerah');
+
+    // Legionary, mid-stride run, facing +Z (away from the camera on the flank).
+    const battleLegionary = createCharacter();
+    battleLegionary.name = 'gardener';
+    battleLegionary.position.set(24, surfY + 1, 24);
+    battleLegionary.rotation.y = 0;
+    poseNeutral(battleLegionary);
+    battleLegionary.scale.setScalar(1.0);
+    scene.add(battleLegionary);
+
+    const bL = battleLegionary.getObjectByName('left-leg');
+    const bR = battleLegionary.getObjectByName('right-leg');
+    const bLA = battleLegionary.getObjectByName('left-arm');
+    const bRA = battleLegionary.getObjectByName('right-arm');
+    const bLH = battleLegionary.getObjectByName('left-hand');
+    const bRH = battleLegionary.getObjectByName('right-hand');
+    const bT = battleLegionary.getObjectByName('torso');
+    const bC = battleLegionary.getObjectByName('cloak');
+    if (bL) bL.rotation.x = -0.55;
+    if (bR) bR.rotation.x = 0.55;
+    if (bLA) bLA.rotation.x = 0.4;
+    if (bRA) bRA.rotation.x = -0.4;
+    if (bLH) bLH.rotation.x = 0.4;
+    if (bRH) bRH.rotation.x = -0.4;
+    if (bT) bT.rotation.x = -0.12;
+    if (bC) bC.rotation.x = 0.45;
+
+    // Wolf behind the legionary, mid-stride, chasing forward (+Z).
+    const battleWolf = createWolf();
+    battleWolf.name = 'wolf';
+    battleWolf.position.set(24, surfY + 1, 21.4);
+    battleWolf.rotation.y = 0;
+    scene.add(battleWolf);
+
+    const wLFL = battleWolf.getObjectByName('left-front-leg');
+    const wRFL = battleWolf.getObjectByName('right-front-leg');
+    const wLHL = battleWolf.getObjectByName('left-hind-leg');
+    const wRHL = battleWolf.getObjectByName('right-hind-leg');
+    const wBody = battleWolf.getObjectByName('body');
+    if (wLFL) wLFL.rotation.x = -0.4;
+    if (wRFL) wRFL.rotation.x = 0.4;
+    if (wLHL) wLHL.rotation.x = 0.4;
+    if (wRHL) wRHL.rotation.x = -0.4;
+    if (wBody) wBody.rotation.x = 0;
+
+    // Defenders remaining, the sunfruit close to being won.
+    sunfruitScore = 4;
+    blightProgress = Math.round(WORLD.radius * 0.8);
+    hud.updateSunfruitScore(sunfruitScore);
+    hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
+
+    // Camera on the flank, side-on, both runners in view.
+    camera.position.set(31, surfY + 1.6, 22.7);
+    camera.lookAt(24, surfY + 1.4, 22.7);
+    camera.fov = 45;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    currentFov = 45;
+  } else if (shot === 'together') {
+    stageTogether();
   } else if (shot === 'battle') {
     stageBattle();
-  } else if (shot === 'bersama') {
-    stageBersama();
+  } else if (shot === 'build') {
+
+    camera.lookAt(24, surfY + 1.4, 22.7);
+    camera.fov = 45;
+    camera.updateProjectionMatrix();
+    currentFov = 45;
+
+    stageTogether();
   } else if (shot === 'build') {
     // ---- ROBUST BUILD STAGING ----
     // Builder platform on centre (24, 24).
@@ -451,6 +588,8 @@ function setupShots() {
     // stageBuild() removed the pit-clearing; nothing extra needed.
   } else if (shot === 'battle') {
     stageBattle();
+  } else if (shot === 'together') {
+    stageTogether();
   } else if (shot === 'shrine') {
     // ---- ROBUST SHRINE STAGING ----
     // Build the shrine ON the platform at (26, 24).
@@ -469,11 +608,6 @@ function setupShots() {
       }
     }
 
-    // Ensure full-frame canvas for the shrine shot.
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-
     // Shrine staging assignments first, before world.set uses them.
     shrineX = 26;
     shrineZ = 24;
@@ -486,12 +620,11 @@ function setupShots() {
         world.set(shrineX + dx, shrineY, shrineZ + dz, SUNFRUIT_ID);
       }
     }
-    // BARK pillar at (26, surfY + 2 .. surfY + 8, 24).
-    for (let dy = 2; dy <= 8; dy += 1) {
-      world.set(shrineX, surfY + dy, shrineZ, BARK);
-    }
-    // One SUNFRUIT_ID on top at surfY + 9.
-    world.set(shrineX, surfY + 9, shrineZ, SUNFRUIT_ID);
+    // Small Roman temple around the platform (replaces the old shrine pillar + top SUNFRUIT).
+    // Columns around the platform edge, a flat roof slab above them (ring, interior open and
+    // reachable), and a stepped triangular pediment on the front. The 3x3 SUNFRUIT platform
+    // (the win trigger) is left untouched.
+    buildTemple(world, surfY, shrineX, shrineZ);
 
     // Gardener stands on the ground at (26, surfY + 1, 28) facing the shrine (rotation.y = Math.PI).
     gardener.position.set(26, surfY + 1, 28);
@@ -509,12 +642,11 @@ function setupShots() {
     hud.updateSunfruitScore(1);
     hud.updateBlightProgress(0);
   } else if (shot === 'win') {
-    // ---- VICTORY SHOT — senja weather, knight at the floating shrine ----
-    // Build the shrine ON the platform at (26, 24) using the game's own win-state mechanism.
+    // ---- WIN STAGING (temple interior vs rampaging bull, senja, Sunfruit 5 / Blight 0%) ----
     const C = { x: 24, z: 24 };
     const surfY = world.topAt(C.x, C.z);
 
-    // Flatten the platform: x in 16..32, z in 20..28.
+    // Flatten the platform just as the win branch did.
     for (let x = 16; x <= 32; x += 1) {
       for (let z = 20; z <= 28; z += 1) {
         const top = world.topAt(x, z);
@@ -526,72 +658,53 @@ function setupShots() {
       }
     }
 
-    // Shrine staging assignments first, before world.set uses them.
+    // Shrine objects assigned first, before any world.set uses them.
     shrineX = 26;
     shrineZ = 24;
     shrineY = surfY + 1;
     shrineActive = true;
 
-    // Shrine at (26, 24): 3x3 SUNFRUIT_ID platform at surfY + 1 (the game's lit shrine).
+    // Lit 3x3 SUNFRUIT platform at the shrine (the game's win trigger) — left for buildTemple.
     for (let dx = -1; dx <= 1; dx += 1) {
       for (let dz = -1; dz <= 1; dz += 1) {
         world.set(shrineX + dx, shrineY, shrineZ + dz, SUNFRUIT_ID);
       }
     }
-    // BARK pillar at (26, surfY + 2 .. surfY + 8, 24).
-    for (let dy = 2; dy <= 8; dy += 1) {
-      world.set(shrineX, surfY + dy, shrineZ, BARK);
-    }
-    // One SUNFRUIT_ID on top at surfY + 9.
-    world.set(shrineX, surfY + 9, shrineZ, SUNFRUIT_ID);
+    // Small Roman temple around the platform; the 3x3 SUNFRUIT stays untouched.
+    buildTemple(world, surfY, shrineX, shrineZ);
 
-    // Knight stands on the shrine platform facing the shrine, poseNeutral.
-    const winKnight = createCharacter();
-    winKnight.name = 'gardener';
-    winKnight.position.set(shrineX, shrineY + 1, shrineZ + 0.5);
-    winKnight.rotation.y = 0;
-    poseNeutral(winKnight);
-    winKnight.scale.setScalar(1.0);
-    scene.add(winKnight);
+    // Defender on the shrine platform, facing the bull across the cella.
+    const winLegionary = createCharacter();
+    winLegionary.name = 'gardener';
+    winLegionary.position.set(25, shrineY + 1, 24);
+    winLegionary.rotation.y = Math.PI / 2;
+    poseNeutral(winLegionary);
+    winLegionary.scale.setScalar(1.0);
+    scene.add(winLegionary);
 
-    // Clear leaf blocks within a radius of about 6 blocks of the shrine so the camera
-    // is not sitting inside canopy.
-    for (let dx = -6; dx <= 6; dx += 1) {
-      for (let dz = -6; dz <= 6; dz += 1) {
-        if (Math.hypot(dx, dz) > 6) continue;
-        const bx = shrineX + dx;
-        const bz = shrineZ + dz;
-        const top = world.topAt(bx, bz);
-        if (top < 0) continue;
-        for (let y = top; y >= 1; y -= 1) {
-          if (world.get(bx, y, bz) === LEAVES) {
-            world.set(bx, y, bz, AIR);
-          }
-        }
-      }
-    }
+    // Rampaging bull facing the legionary from the other side of the cella.
+    const winBull = createBull();
+    winBull.name = 'bull';
+    winBull.position.set(27, shrineY + 1, 24);
+    winBull.rotation.y = -Math.PI / 2;
+    poseRampage(winBull);
+    scene.add(winBull);
 
-    // Camera above and behind the shrine so the knight on the platform and the lit
-    // shrine structure are both visible in the centre, with the senja sky behind them.
-    camera.position.set(shrineX + 8, shrineY + 9, shrineZ + 8);
-    camera.lookAt(shrineX, shrineY + 4, shrineZ);
-    camera.fov = 45;
+    // Camera inside the colonnade looking across the cella at both fighters.
+    camera.position.set(24, shrineY + 7, 26);
+    camera.lookAt(26, shrineY + 1.5, 24);
+    camera.fov = 48;
     camera.updateProjectionMatrix();
-    currentFov = 45;
+    currentFov = 48;
 
     applyWeather('senja');
 
-    // Trigger the game's own win state: sunfruitScore >= SUNFRUIT_TARGET.
+    // Endgame HUD: Sunfruit 5 (SUNFRUIT_TARGET), Blight 0%.
     sunfruitScore = SUNFRUIT_TARGET;
     blightProgress = 0;
     hud.updateSunfruitScore(sunfruitScore);
     hud.updateBlightProgress(0);
 
-    // Show the win banner/overlay if the game shows one when the player wins.
-    hud.showWinScreen('The garden reaches the sun', 452);
-
-    sunfruitScore = SUNFRUIT_TARGET;
-    blightProgress = 0;
     blightAccumulator = 0;
     growthAccumulator = 0;
     blightWarned50 = false;
@@ -616,11 +729,6 @@ function setupShots() {
     camera.updateProjectionMatrix();
     currentFov = 55;
 
-    // Ensure full-frame canvas for the title shot.
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-
     applyWeather('senja');
 
     const titleKnight = createCharacter();
@@ -644,7 +752,7 @@ function setupShots() {
     renderer.render(scene, camera);
     window.__shotReady = true;
   });
-}
+};
 
 // ---- shot-specific staging helpers ------------------------------------------------------------
 
@@ -814,13 +922,14 @@ function stageWin() {
   // Victory shot is staged above in setupShots; nothing extra needed here.
 }
 
-function stageBersama() {
-  // ---- clear ONLY the platform rectangle x16..32, z20..28 (plus flatten it) ----
+function stageTogether() {
+  // ---- together PANORAMA: wide elevated view over the Roman world in bright daylight ----
   const C = { x: 24, z: 24 };
   const surfY = world.topAt(C.x, C.z);
 
-  for (let x = 16; x <= 32; x += 1) {
-    for (let z = 20; z <= 28; z += 1) {
+  // Flatten the platform so the foreground reads cleanly: x in 12..36, z in 14..34.
+  for (let x = 12; x <= 36; x += 1) {
+    for (let z = 14; z <= 34; z += 1) {
       const top = world.topAt(x, z);
       if (top < 0) continue;
       for (let y = top; y > surfY; y -= 1) {
@@ -830,60 +939,144 @@ function stageBersama() {
     }
   }
 
-  // ---- knight and one DARK husk side by side, both facing the camera ----
-  const knight = createCharacter();
-  knight.name = 'gardener';
-  const knightX = 23;
-  const knightZ = 24;
-  const knightY = surfY + 1;
-  knight.position.set(knightX, knightY, knightZ);
-  knight.rotation.y = 0;
-  poseNeutral(knight);
-  // Blade held down: set sword arm rotation to point downward.
-  const blade = knight.getObjectByName('blade');
-  if (blade) {
-    blade.rotation.x = Math.PI / 2;
+  // A Roman temple on the staging centre (26, 24) so the columns_READABLE_read edge-to-edge.
+  buildTemple(world, surfY, 26, 24);
+
+  // A small clump of tall trees on the left and right so the sky meets the world frame-to-frame.
+  const trees = [
+    [8, 10],
+    [8, 38],
+    [40, 10],
+    [40, 38],
+  ];
+  for (const [tx, tz] of trees) {
+    const baseY = world.topAt(tx, tz);
+    if (baseY < 0) continue;
+    // Trunk.
+    world.set(tx, baseY + 1, tz, PLANKS);
+    world.set(tx, baseY + 2, tz, PLANKS);
+    world.set(tx, baseY + 3, tz, PLANKS);
+    world.set(tx, baseY + 4, tz, PLANKS);
+    world.set(tx, baseY + 5, tz, PLANKS);
+    // Canopy puffs.
+    for (const [dx, dz] of [
+      [0, 0],
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ]) {
+      world.set(tx + dx, baseY + 5, tz + dz, LEAVES);
+      world.set(tx + dx, baseY + 6, tz + dz, LEAVES);
+      world.set(tx + dx, baseY + 5, tz + dz, LEAVES);
+    }
   }
-  knight.scale.setScalar(1.3);
-  scene.add(knight);
 
-  const husk = createHusk('moss');
-  husk.name = 'husk';
-  const huskX = 25;
-  const huskZ = 24;
-  const huskY = surfY + 1;
-  husk.position.set(huskX, huskY, huskZ);
-  husk.rotation.y = 0;
-  husk.scale.setScalar(1.3);
-  scene.add(husk);
+  // Garden plots with vines and sunfruits across the mid-ground so the world reads as cultivated.
+  for (let gx = 14; gx <= 34; gx += 4) {
+    for (let gz = 16; gz <= 32; gz += 4) {
+      const topY = world.topAt(gx, gz);
+      if (topY < 0) continue;
+      world.set(gx, topY + 1, gz, PLANT_3);
+      world.set(gx, topY + 2, gz, SUNFRUIT_ID);
+    }
+  }
 
-  // Camera at (24, surfY + 1.7, 33), lookAt (24, surfY + 1.15, 24), fov 45.
-  camera.position.set(24, surfY + 1.7, 33);
-  camera.lookAt(24, surfY + 1.15, 24);
-  camera.fov = 45;
+  // Legionary small in the mid-ground for scale, facing the temple.
+  const legionary = createCharacter();
+  legionary.name = 'gardener';
+  legionary.position.set(30, surfY + 1, 32);
+  legionary.rotation.y = Math.PI * 0.25;
+  poseNeutral(legionary);
+  legionary.scale.setScalar(1.0);
+  scene.add(legionary);
+
+  // Camera far back and high for a wide elevated panorama.
+  // Camera at (24, surfY + 38, 40), lookAt (24, surfY + 4, 24), fov 55.
+  camera.position.set(24, surfY + 38, 40);
+  camera.lookAt(24, surfY + 4, 24);
+  camera.fov = 55;
   camera.updateProjectionMatrix();
-  currentFov = 45;
+  currentFov = 55;
 
-      applyWeather('cerah');
+  applyWeather('cerah');
 
-    hud.updateSunfruitScore(0);
-  hud.updateBlightProgress(0);
+  hud.updateSunfruitScore(1);
+  hud.updateBlightProgress(25);
 
-  sunfruitScore = 0;
-  blightProgress = 0;
+  sunfruitScore = 1;
+  blightProgress = Math.round(WORLD.radius * 0.25);
   blightAccumulator = 0;
   growthAccumulator = 0;
   blightWarned50 = false;
   blightWarned80 = false;
 
-  shrineActive = false;
-  shrineX = 0;
-  shrineY = 0;
-  shrineZ = 0;
+  shrineActive = true;
+  shrineX = 26;
+  shrineY = surfY + 1;
+  shrineZ = 24;
   hud.hideTitle();
   hud.showGame();
   hud.hidePause();
 
+}
+
+/**
+ * Turn the floating shrine platform at (shrineX, shrineZ, surfY+1) into a small Roman temple.
+ * This runs in the shot staging code (shrine and win branches) — it adds columns around the
+ * platform edge, a flat roof slab above them (a ring so the interior stays open and reachable),
+ * and a stepped triangular pediment on the front (+Z side, the side the camera sees). The old
+ * BARK shrine pillar and top SUNFRUIT are removed; the 3x3 SUNFRUIT platform (the win trigger)
+ * is untouched, so the trigger and platform keep working exactly as before.
+ */
+function buildTemple(world, surfY, shrineX, shrineZ) {
+  // Remove the old shrine pillar (surfY+2 .. surfY+8) and the SUNFRUIT on top (surfY+9).
+  for (let dy = 2; dy <= 8; dy += 1) {
+    world.set(shrineX, surfY + dy, shrineZ, AIR);
+  }
+  world.set(shrineX, surfY + 9, shrineZ, AIR);
+
+  // Columns around the platform edge: four on the corners of a 5x5 ring just outside the
+  // 3x3 platform. Columns run from the ground (surfY) up to the roof slab.
+  const colPositions = [
+    [shrineX - 2, shrineZ - 2],
+    [shrineX + 2, shrineZ - 2],
+    [shrineX - 2, shrineZ + 2],
+    [shrineX + 2, shrineZ + 2],
+  ];
+  const colTop = surfY + 5;
+  for (const [cx, cz] of colPositions) {
+    for (let y = surfY; y <= colTop; y += 1) {
+      world.set(cx, y, cz, BARK);
+    }
+  }
+
+  // A flat roof slab above the columns — a ring (the perimeter of the 5x5, x in
+  // shrineX-2..shrineX+2, z in shrineZ-2..shrineZ+2, but only the outer ring), so the
+  // 3x3 interior (the platform + the cella) stays open and reachable from the front.
+  const roofY = surfY + 6;
+  for (let x = shrineX - 2; x <= shrineX + 2; x += 1) {
+    for (let z = shrineZ - 2; z <= shrineZ + 2; z += 1) {
+      if (x === shrineX - 2 || x === shrineX + 2 || z === shrineZ - 2 || z === shrineZ + 2) {
+        world.set(x, roofY, z, BARK);
+      }
+    }
+  }
+
+  // A stepped triangular pediment on the front face (+Z side: z = shrineZ + 2), sitting on
+  // the front edge of the roof ring and stepping up to a point — a small gable. The front
+  // face is the side the camera looks at in the shrine and win shots.
+  const pedimentZ = shrineZ + 2;
+  // Base row of the pediment (on the roof ring front edge, surfY+6).
+  for (let x = shrineX - 2; x <= shrineX + 2; x += 1) {
+    world.set(x, roofY, pedimentZ, BARK);
+  }
+  // First step up (surfY+7).
+  for (let x = shrineX - 1; x <= shrineX + 1; x += 1) {
+    world.set(x, roofY + 1, pedimentZ, BARK);
+  }
+  // Apex (surfY+8).
+  world.set(shrineX, roofY + 2, pedimentZ, BARK);
 }
 
 // ---- main loop ----------------------------------------------------------------------------------

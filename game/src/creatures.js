@@ -141,3 +141,363 @@ export function updateHusk(husk, world, targetPos, dt) {
     group.rotation.y += diff * Math.min(1, dt * 8);
   }
 }
+
+/** Palette for the bull: a warm brown coat, a darker brown shadow, pale horns, a dark hoof and
+ * a dark tail tuft. Original voxel colours — not copied from any specific artwork. */
+const BULL_COAT = new THREE.Color(0x7a4a24);
+const BULL_SHADOW = new THREE.Color(0x5a3618);
+const BULL_HORN = new THREE.Color(0xe0c8a0);
+const BULL_HOOF = new THREE.Color(0x2a1c10);
+const BULL_TUFT = new THREE.Color(0x3a2410);
+
+/** Construct a large brown voxel bull and return it. The bull is a deep-barrel quadruped: a wide
+ * body block with a shoulder hump, a head with long pale horns, stocky legs, and a tail with a
+ * tuft. It faces +Z by default (head forward). The head is set low via userData.rampage so a
+ * caller can drop the head for a rampage pose.
+ *
+ * userData: { health, height, rampage: boolean }. poseRampage(bull) lowers the head and sets
+ * rampage = true; poseNeutral(bull) raises the head back to a normal standing pose. */
+export function createBull() {
+  const group = new THREE.Group();
+
+  // ---- body: a deep barrel, wider (x) than tall, with a shoulder hump --------------------
+  const bodyMat = new THREE.MeshStandardMaterial({ color: BULL_COAT, roughness: 0.95 });
+  const bodyGeo = new THREE.BoxGeometry(1.2, 0.8, 0.7);
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.position.set(0, 1.1, 0.1);
+  body.name = 'body';
+  group.add(body);
+
+  // Shoulder hump: a rounded-ish extra block on the front-top of the body.
+  const humpGeo = new THREE.BoxGeometry(0.7, 0.3, 0.5);
+  const hump = new THREE.Mesh(humpGeo, matBull(BULL_SHADOW));
+  hump.position.set(0, 1.55, 0.15);
+  hump.name = 'hump';
+  group.add(hump);
+
+  // A shadow stripe along the lower belly for depth.
+  const bellyGeo = new THREE.BoxGeometry(1.18, 0.1, 0.68);
+  const belly = new THREE.Mesh(bellyGeo, matBull(BULL_SHADOW));
+  belly.position.set(0, 0.75, 0.1);
+  belly.name = 'belly';
+  group.add(belly);
+
+  // ---- head: a boxy muzzle, broad snout, with long pale horns --------------------------
+  const headGroup = new THREE.Group();
+  headGroup.name = 'head';
+  group.add(headGroup);
+
+  // Head block: a square-ish block, with the muzzle extending forward (+Z).
+  const headGeo = new THREE.BoxGeometry(0.5, 0.4, 0.4);
+  const head = new THREE.Mesh(headGeo, matBull(BULL_COAT));
+  head.position.set(0, 0.15, 0.1);
+  head.name = 'head-block';
+  headGroup.add(head);
+
+  // Muzzle / snout: a broad block extending forward, about a third of the head length.
+  const muzzleGeo = new THREE.BoxGeometry(0.4, 0.28, 0.3);
+  const muzzle = new THREE.Mesh(muzzleGeo, matBull(BULL_SHADOW));
+  muzzle.position.set(0, 0.06, 0.35);
+  muzzle.name = 'muzzle';
+  headGroup.add(muzzle);
+
+  // Nostril dots on the front of the muzzle.
+  const nostrilGeo = new THREE.BoxGeometry(0.05, 0.05, 0.02);
+  const nostrilMat = new THREE.MeshBasicMaterial({ color: 0x1a0e06 });
+  const nose = new THREE.Mesh(nostrilGeo, nostrilMat);
+  nose.position.set(0, 0.06, 0.5);
+  nose.name = 'nose';
+  headGroup.add(nose);
+
+  // Eye bumps on the head.
+  const eyeGeo = new THREE.BoxGeometry(0.06, 0.08, 0.04);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a0e06 });
+  const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+  leftEye.position.set(-0.14, 0.22, 0.3);
+  leftEye.name = 'left-eye';
+  headGroup.add(leftEye);
+
+  const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+  rightEye.position.set(0.14, 0.22, 0.3);
+  rightEye.name = 'right-eye';
+  headGroup.add(rightEye);
+
+  // Long pale horns: two horns rising from the top of the head, as long as the head plus
+  // neck — conical-ish, built from stacked boxes that taper. Spread slightly outward.
+  const hornGeo = new THREE.BoxGeometry(0.06, 0.06, 0.2);
+  const hornBaseY = 0.35;
+  for (let i = 0; i < 4; i += 1) {
+    const stack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.07 - i * 0.012, 0.07 - i * 0.01, 0.2 - i * 0.015),
+      matBull(BULL_HORN, 0.55)
+    );
+    const side = i < 2 ? -1 : 1;
+    const idx = i < 2 ? i : i - 2;
+    const xOff = side * (0.18 + idx * 0.05);
+    stack.position.set(xOff, hornBaseY + i * 0.16, 0.12);
+    stack.name = 'horn';
+    headGroup.add(stack);
+  }
+
+  // ---- legs: four stocky legs, two visible in front (+Z side) and two behind ----------
+  const legGeo = new THREE.BoxGeometry(0.22, 0.8, 0.22);
+  const legMat = new THREE.MeshStandardMaterial({ color: BULL_COAT, roughness: 0.95 });
+
+  // Front legs (near +Z).
+  const leftFrontLeg = new THREE.Mesh(legGeo, legMat);
+  leftFrontLeg.position.set(-0.35, 0.4, 0.35);
+  leftFrontLeg.name = 'left-front-leg';
+  group.add(leftFrontLeg);
+
+  const rightFrontLeg = new THREE.Mesh(legGeo, legMat);
+  rightFrontLeg.position.set(0.35, 0.4, 0.35);
+  rightFrontLeg.name = 'right-front-leg';
+  group.add(rightFrontLeg);
+
+  // Hind legs (near -Z).
+  const leftHindLeg = new THREE.Mesh(legGeo, legMat);
+  leftHindLeg.position.set(-0.35, 0.4, -0.35);
+  leftHindLeg.name = 'left-hind-leg';
+  group.add(leftHindLeg);
+
+  const rightHindLeg = new THREE.Mesh(legGeo, legMat);
+  rightHindLeg.position.set(0.35, 0.4, -0.35);
+  rightHindLeg.name = 'right-hind-leg';
+  group.add(rightHindLeg);
+
+  // Hooves: dark blocks at the bottom of each visible leg.
+  const hoofGeo = new THREE.BoxGeometry(0.24, 0.08, 0.24);
+  const hoofMat = new THREE.MeshStandardMaterial({ color: BULL_HOOF, roughness: 0.9 });
+  const leftFrontHoof = new THREE.Mesh(hoofGeo, hoofMat);
+  leftFrontHoof.position.set(-0.35, 0.04, 0.35);
+  leftFrontHoof.name = 'left-front-hoof';
+  group.add(leftFrontHoof);
+
+  const rightFrontHoof = new THREE.Mesh(hoofGeo, hoofMat);
+  rightFrontHoof.position.set(0.35, 0.04, 0.35);
+  rightFrontHoof.name = 'right-front-hoof';
+  group.add(rightFrontHoof);
+
+  const leftHindHoof = new THREE.Mesh(hoofGeo, hoofMat);
+  leftHindHoof.position.set(-0.35, 0.04, -0.35);
+  leftHindHoof.name = 'left-hind-hoof';
+  group.add(leftHindHoof);
+
+  const rightHindHoof = new THREE.Mesh(hoofGeo, hoofMat);
+  rightHindHoof.position.set(0.35, 0.04, -0.35);
+  rightHindHoof.name = 'right-hind-hoof';
+  group.add(rightHindHoof);
+
+  // ---- tail: a thin tail block hanging back (-Z) with a tuft at the end ------------------
+  const tailGroup = new THREE.Group();
+  tailGroup.name = 'tail';
+  group.add(tailGroup);
+
+  const tailGeo = new THREE.BoxGeometry(0.05, 0.5, 0.05);
+  const tail = new THREE.Mesh(tailGeo, matBull(BULL_SHADOW));
+  tail.position.set(0, 0.95, -0.45);
+  tail.name = 'tail-stem';
+  tailGroup.add(tail);
+
+  // Tail tuft: a small dark brush at the end of the tail.
+  const tuftGeo = new THREE.BoxGeometry(0.1, 0.14, 0.1);
+  const tuft = new THREE.Mesh(tuftGeo, matBull(BULL_TUFT));
+  tuft.position.set(0, 0.7, -0.5);
+  tuft.name = 'tail-tuft';
+  tailGroup.add(tuft);
+
+  group.userData = { health: 8, height: 1.8, rampage: false };
+
+  return group;
+}
+
+/** Lower the bull's head into a rampage pose: the head group rotates down so the muzzle points
+ * toward the ground, and the rampage flag is set. The body stays put. */
+export function poseRampage(bull) {
+  const head = bull.getObjectByName('head');
+  if (head) {
+    head.rotation.x = 0.9;
+  }
+  bull.userData.rampage = true;
+}
+
+/** Raise the bull's head back to a normal standing pose and clear the rampage flag. */
+export function poseNeutralBull(bull) {
+  const head = bull.getObjectByName('head');
+  if (head) {
+    head.rotation.x = 0;
+  }
+  bull.userData.rampage = false;
+}
+
+/** Palette for the wolf: a muted grey coat, a darker grey shadow, a pale muzzle, dark eyes and
+ * a dark tail tip. Original voxel colours. */
+const WOLF_COAT = new THREE.Color(0x6a6a6a);
+const WOLF_SHADOW = new THREE.Color(0x4a4a4a);
+const WOLF_MUZZLE = new THREE.Color(0x9a9a9a);
+const WOLF_EYE = new THREE.Color(0x2a2a1a);
+const WOLF_TIP = new THREE.Color(0x2a2a2a);
+
+/** Construct a grey voxel wolf and return it. The wolf is a lean canine: a rectangular tapering
+ * body, a broad muzzle (about a third of the head), upright triangular ears with rounded tips,
+ * and a raised bushy tail that reaches up toward the spine line. It faces +Z by default (head
+ * forward). Original design — not a dog, not a copy of any specific artwork. */
+export function createWolf() {
+  const group = new THREE.Group();
+
+  // ---- body: a rectangle that tapers very slightly toward the rear ------------------------
+  const bodyMat = new THREE.MeshStandardMaterial({ color: WOLF_COAT, roughness: 0.9 });
+  const bodyGeo = new THREE.BoxGeometry(0.9, 0.55, 0.5);
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.position.set(0, 0.7, 0);
+  body.name = 'body';
+  group.add(body);
+
+  // A shadow stripe under the belly.
+  const bellyGeo = new THREE.BoxGeometry(0.88, 0.08, 0.48);
+  const belly = new THREE.Mesh(bellyGeo, matWolf(WOLF_SHADOW));
+  belly.position.set(0, 0.46, 0);
+  belly.name = 'belly';
+  group.add(belly);
+
+  // ---- neck: thick and full, covering the shoulder joint ----------------------------------
+  const neckGeo = new THREE.BoxGeometry(0.4, 0.4, 0.3);
+  const neck = new THREE.Mesh(neckGeo, matWolf(WOLF_COAT));
+  neck.position.set(0, 0.95, 0.35);
+  neck.name = 'neck';
+  group.add(neck);
+
+  // ---- head: a wedge / broad-muzzle head, with upright rounded-tip ears ------------------
+  const headGroup = new THREE.Group();
+  headGroup.name = 'head';
+  group.add(headGroup);
+
+  // Head block: a square block.
+  const headGeo = new THREE.BoxGeometry(0.4, 0.34, 0.34);
+  const head = new THREE.Mesh(headGeo, matWolf(WOLF_COAT));
+  head.position.set(0, 0.18, 0.1);
+  head.name = 'head-block';
+  headGroup.add(head);
+
+  // Broad muzzle / snout: a block extending forward, about a third of the head length.
+  const muzzleGeo = new THREE.BoxGeometry(0.3, 0.24, 0.28);
+  const muzzle = new THREE.Mesh(muzzleGeo, matWolf(WOLF_MUZZLE));
+  muzzle.position.set(0, 0.08, 0.32);
+  muzzle.name = 'muzzle';
+  headGroup.add(muzzle);
+
+  // Nose on the front of the muzzle.
+  const noseGeo = new THREE.BoxGeometry(0.14, 0.06, 0.03);
+  const noseMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+  const nose = new THREE.Mesh(noseGeo, noseMat);
+  nose.position.set(0, 0.08, 0.47);
+  nose.name = 'nose';
+  headGroup.add(nose);
+
+  // Amber-brown eyes on the head.
+  const eyeGeo = new THREE.BoxGeometry(0.05, 0.07, 0.03);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: WOLF_EYE });
+  const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+  leftEye.position.set(-0.12, 0.22, 0.28);
+  leftEye.name = 'left-eye';
+  headGroup.add(leftEye);
+
+  const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+  rightEye.position.set(0.12, 0.22, 0.28);
+  rightEye.name = 'right-eye';
+  headGroup.add(rightEye);
+
+  // Upright triangular ears with rounded tips: two triangles on top of the head.
+  const earGeo = new THREE.BoxGeometry(0.1, 0.22, 0.06);
+  const earMat = new THREE.MeshStandardMaterial({ color: WOLF_COAT, roughness: 0.85 });
+  const leftEar = new THREE.Mesh(earGeo, earMat);
+  leftEar.position.set(-0.14, 0.4, 0.06);
+  leftEar.rotation.z = -0.12;
+  leftEar.name = 'left-ear';
+  headGroup.add(leftEar);
+
+  const rightEar = new THREE.Mesh(earGeo, earMat);
+  rightEar.position.set(0.14, 0.4, 0.06);
+  rightEar.rotation.z = 0.12;
+  rightEar.name = 'right-ear';
+  headGroup.add(rightEar);
+
+  // Inner ear / ear-tip darkening: a small dark block at the tip of each ear.
+  const earTipGeo = new THREE.BoxGeometry(0.08, 0.05, 0.05);
+  const earTipMat = new THREE.MeshBasicMaterial({ color: WOLF_SHADOW });
+  const leftEarTip = new THREE.Mesh(earTipGeo, earTipMat);
+  leftEarTip.position.set(-0.14, 0.51, 0.06);
+  leftEarTip.name = 'left-ear-tip';
+  headGroup.add(leftEarTip);
+
+  const rightEarTip = new THREE.Mesh(earTipGeo, earTipMat);
+  rightEarTip.position.set(0.14, 0.51, 0.06);
+  rightEarTip.name = 'right-ear-tip';
+  headGroup.add(rightEarTip);
+
+  // ---- legs: four lean legs ------------------------------------------------------
+  const legGeo = new THREE.BoxGeometry(0.14, 0.5, 0.14);
+  const legMat = new THREE.MeshStandardMaterial({ color: WOLF_COAT, roughness: 0.9 });
+
+  const leftFrontLeg = new THREE.Mesh(legGeo, legMat);
+  leftFrontLeg.position.set(-0.22, 0.28, 0.3);
+  leftFrontLeg.name = 'left-front-leg';
+  group.add(leftFrontLeg);
+
+  const rightFrontLeg = new THREE.Mesh(legGeo, legMat);
+  rightFrontLeg.position.set(0.22, 0.28, 0.3);
+  rightFrontLeg.name = 'right-front-leg';
+  group.add(rightFrontLeg);
+
+  const leftHindLeg = new THREE.Mesh(legGeo, legMat);
+  leftHindLeg.position.set(-0.22, 0.28, -0.3);
+  leftHindLeg.name = 'left-hind-leg';
+  group.add(leftHindLeg);
+
+  const rightHindLeg = new THREE.Mesh(legGeo, legMat);
+  rightHindLeg.position.set(0.22, 0.28, -0.3);
+  rightHindLeg.name = 'right-hind-leg';
+  group.add(rightHindLeg);
+
+  // ---- tail: a raised bushy tail reaching up toward the spine line ----------------------
+  const tailGroup = new THREE.Group();
+  tailGroup.name = 'tail';
+  group.add(tailGroup);
+
+  const tailStemGeo = new THREE.BoxGeometry(0.06, 0.45, 0.06);
+  const tailStem = new THREE.Mesh(tailStemGeo, matWolf(WOLF_SHADOW));
+  tailStem.position.set(0, 0.5, -0.4);
+  tailStem.rotation.x = -0.5;
+  tailStem.name = 'tail-stem';
+  tailGroup.add(tailStem);
+
+  // Bushy tail tuft at the raised end.
+  const tailTuftGeo = new THREE.BoxGeometry(0.14, 0.16, 0.12);
+  const tailTuft = new THREE.Mesh(tailTuftGeo, matWolf(WOLF_COAT));
+  tailTuft.position.set(0, 0.72, -0.46);
+  tailTuft.rotation.x = -0.5;
+  tailTuft.name = 'tail-tuft';
+  tailGroup.add(tailTuft);
+
+  // Dark tail tip.
+  const tailTipGeo = new THREE.BoxGeometry(0.1, 0.08, 0.08);
+  const tailTip = new THREE.Mesh(tailTipGeo, matWolf(WOLF_TIP));
+  tailTip.position.set(0, 0.82, -0.46);
+  tailTip.rotation.x = -0.5;
+  tailTip.name = 'tail-tip';
+  tailGroup.add(tailTip);
+
+  group.userData = { health: 5, height: 1.1 };
+
+  return group;
+}
+
+// ---- small helpers ----------------------------------------------------------------------------
+
+function matBull(color, roughness = 0.95) {
+  return new THREE.MeshStandardMaterial({ color, roughness });
+}
+
+function matWolf(color, roughness = 0.9) {
+  return new THREE.MeshStandardMaterial({ color, roughness });
+}
