@@ -766,12 +766,12 @@ function setupShots() {
     // Small Roman temple around the platform; the 3x3 SUNFRUIT stays untouched.
     buildTemple(world, surfY, shrineX, shrineZ);
 
-    // Camera offsets measured FROM the legionary actor. Up 4 and back 11 are the requested values;
-    // the lateral offset is 4 rather than 6 because at 6 the temple's own near-left column stands
-    // dead centre on the sightline and hides him (checked against the temple ring at this seed).
+    // Camera offsets measured FROM the legionary actor: up 6 and back 13 raise the lens so the
+    // temple ring reads over the platform. The lateral offset stays 4, because at 6 the temple's
+    // own near-left column stands dead centre on the sightline and hides him at this seed.
     const WIN_CAM_LEFT = 4;
-    const WIN_CAM_UP = 4;
-    const WIN_CAM_BACK = 11;
+    const WIN_CAM_UP = 6;
+    const WIN_CAM_BACK = 13;
 
     // Defender standing ON the gold platform, front to the camera. The lens is a fixed offset from
     // his position, so his yaw is just the reverse of that offset.
@@ -814,22 +814,31 @@ function setupShots() {
         ' look=(' + lx + ',' + (ly + 1) + ',' + lz + ') fov=58',
     );
 
-    // Cone clearing centred on the eye -> legionary segment, bark included: one trunk on this line
-    // hides him and the platform completely, so nothing growing between lens and actor survives.
+    // Brute-force grove clearing. The radius-3 cone was far too narrow for a 58-degree frame: a
+    // canopy two blocks off the line still covered the legionary. Clear EVERY LEAVES and BARK block
+    // inside a 9-block sphere around the legionary, and the same sphere around the eye, so the
+    // platform sits in an open clearing and nothing growing can stand between lens and actor.
+    const WIN_CLEAR_RADIUS = 9;
+    const winClearR2 = WIN_CLEAR_RADIUS * WIN_CLEAR_RADIUS;
+    const winClearCentres = [
+      [lx, ly, lz],
+      [camera.position.x, camera.position.y, camera.position.z],
+    ];
     let winCleared = 0;
-    for (let t = 0; t <= 1.0001; t += 0.02) {
-      const px = Math.round(camera.position.x + (lx - camera.position.x) * t);
-      const py = Math.round(camera.position.y + (ly - camera.position.y) * t);
-      const pz = Math.round(camera.position.z + (lz - camera.position.z) * t);
-      for (let dx = -3; dx <= 3; dx += 1) {
-        for (let dy = -3; dy <= 3; dy += 1) {
-          for (let dz = -3; dz <= 3; dz += 1) {
-            const bx = px + dx;
-            const by = py + dy;
-            const bz = pz + dz;
-            const id = world.get(bx, by, bz);
+    for (let c = 0; c < winClearCentres.length; c += 1) {
+      const cx = winClearCentres[c][0];
+      const cy = winClearCentres[c][1];
+      const cz = winClearCentres[c][2];
+      for (let x = Math.floor(cx - WIN_CLEAR_RADIUS); x <= Math.ceil(cx + WIN_CLEAR_RADIUS); x += 1) {
+        for (let y = Math.floor(cy - WIN_CLEAR_RADIUS); y <= Math.ceil(cy + WIN_CLEAR_RADIUS); y += 1) {
+          for (let z = Math.floor(cz - WIN_CLEAR_RADIUS); z <= Math.ceil(cz + WIN_CLEAR_RADIUS); z += 1) {
+            const dx = x + 0.5 - cx;
+            const dy = y + 0.5 - cy;
+            const dz = z + 0.5 - cz;
+            if (dx * dx + dy * dy + dz * dz > winClearR2) continue;
+            const id = world.get(x, y, z);
             if (id === LEAVES || id === BARK) {
-              world.set(bx, by, bz, AIR);
+              world.set(x, y, z, AIR);
               winCleared += 1;
             }
           }
@@ -837,7 +846,12 @@ function setupShots() {
       }
     }
     // eslint-disable-next-line no-console
-    console.log('WIN_CONE cleared=' + winCleared + ' leaves_and_bark');
+    console.log(
+      'WIN_CLEAR radius=' + WIN_CLEAR_RADIUS +
+        ' spheres=' + winClearCentres.length +
+        ' cleared=' + winCleared +
+        ' leaves_and_bark',
+    );
 
     applyWeather('senja');
     setSky(0x1a1a3e, 0x241F4E);
