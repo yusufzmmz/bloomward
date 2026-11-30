@@ -34,7 +34,7 @@ import {
   setSky,
 } from './render.js';
 import { createCharacter, poseMining, poseNeutral, poseSwing } from './character.js';
-import { createHusk, updateHusk } from './creatures.js';
+import { createBull, createHusk, createWolf, updateHusk } from './creatures.js';
 import { createPlayer } from './player.js';
 import { createHud } from './hud.js';
 import { createSound } from './sound.js';
@@ -332,6 +332,33 @@ function setupShots() {
 
     // stageCover() mutations: mature canopy, sunfruit dots, purple blight edge.
     stageCover();
+
+    // ---- COVER ACTORS: Roman legionary large front-centre + bull beside/behind, on the island ----
+    const coverLegionary = createCharacter();
+    coverLegionary.name = 'gardener';
+    const legX = 24, legZ = 22;
+    coverLegionary.position.set(legX, world.topAt(legX, legZ) + 1, legZ);
+    coverLegionary.rotation.y = Math.PI;
+    poseNeutral(coverLegionary);
+    coverLegionary.scale.setScalar(1.6);
+    scene.add(coverLegionary);
+
+    const coverBull = createBull();
+    coverBull.name = 'bull';
+    const bullX = 28, bullZ = 27;
+    coverBull.position.set(bullX, world.topAt(bullX, bullZ) + 1, bullZ);
+    coverBull.rotation.y = Math.PI * 0.5;
+    coverBull.scale.setScalar(1.5);
+    scene.add(coverBull);
+
+    // ---- COVER CAMERA: low front angle looking past the legionary toward the temple ----
+    camera.position.set(16, surfY + 3.4, 23);
+    camera.lookAt(24, surfY + 2.0, 24);
+    camera.fov = 56;
+    camera.updateProjectionMatrix();
+    currentFov = 56;
+
+    applyWeather('cerah');
   } else if (shot === 'grow') {
     // ---- ROBUST GROW STAGING ----
     // Staging platform on centre (24, 24): flatten x in 12..36, z in 16..32.
@@ -862,11 +889,11 @@ function stageTogether() {
     const baseY = world.topAt(tx, tz);
     if (baseY < 0) continue;
     // Trunk.
-    world.set(tx, baseY + 1, tz, PLANKS);
-    world.set(tx, baseY + 2, tz, PLANKS);
-    world.set(tx, baseY + 3, tz, PLANKS);
-    world.set(tx, baseY + 4, tz, PLANKS);
-    world.set(tx, baseY + 5, tz, PLANKS);
+          world.set(tx, baseY + 1, tz, BARK);
+    world.set(tx, baseY + 2, tz, BARK);
+    world.set(tx, baseY + 3, tz, BARK);
+    world.set(tx, baseY + 4, tz, BARK);
+    world.set(tx, baseY + 5, tz, BARK);
     // Canopy puffs.
     for (const [dx, dz] of [
       [0, 0],
