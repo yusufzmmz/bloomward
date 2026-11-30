@@ -5,7 +5,8 @@
 //
 // Role in VINEWARD: this module owns the WebAudio context plus the synthesised sound effects used
 // by the loop — break, place, footstep, swing, hit, harvest and the title melody.
-// Shot staging never calls it, so every screenshot frame is silent.
+// Shot staging never calls it, so every screenshot frame is silent and the title melody cannot
+// fire during a captured frame.
 
 export function createSound() {
   let context = null;

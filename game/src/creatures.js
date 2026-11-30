@@ -4,7 +4,8 @@
 // nearest plant (or the player when there are no plants), and eats plants it reaches.
 //
 // Role in VINEWARD: owns the husk AI and the shot actors (wolf, bull, dragon). Each model faces +Z,
-// so staging yaws them with rotation.y = atan2(camX - x, camZ - z) to meet the camera.
+// so staging yaws them with rotation.y = atan2(camX - x, camZ - z) to meet the camera. Poses are
+// cosmetic only: they never move the root, so a staged actor stays on the block it was placed on.
 
 import * as THREE from '../vendor/three.module.min.js';
 

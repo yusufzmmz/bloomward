@@ -26,6 +26,7 @@ VINEWARD is an original voxel gardening game (plant blocks, climb vines, collect
 - SUNFRUIT_TARGET is 5. The floating shrine is at (26, 24). Husks have variants; shots use the moss variant (green body, amber eyes).
 - Senja means the sunset palette: deep violet at the top of the sky to warm orange at the horizon.
 - The four sheet frames are staged entirely in `setupShots()` / `stageTogether()` in main.js: no caption pill exists anymore, so stakes live in the HUD readouts and the staged scene itself.
+- Staged cameras anchor to world data, not guesses: the win eye is `platformTopY + 7` read from the gold platform blocks, the battle eye is fixed at (24, surfY+2.2, 18).
 
 ## Session hygiene
 - Free sessions last about 1 hour. Work in small, single-purpose tasks and write your final report as soon as the task is done.

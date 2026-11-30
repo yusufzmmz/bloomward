@@ -666,15 +666,22 @@ function setupShots() {
     camera.updateMatrixWorld();
     currentFov = 52;
 
-    // The same night setter the cover branch uses, so the horizon is indigo, not black.
+    // Cover-branch parity. Cover leaves scene.background unset (the sky dome supplies the colour)
+    // and uses Fog(0x2A2356, 45, 170) with the senja sky uniforms; mirror those exact values here.
     applyWeather('senja');
     setSky(0x1a1a3e, 0x241F4E);
     setSkyBand(0x241F4E);
+    scene.background = null;
     scene.fog = new THREE.Fog(0x2A2356, 45, 170);
     AMBIENT.intensity = 0.7;
+    // Shot mode never runs the loop, so centre the dome on the eye the way frame() does.
+    sky.position.copy(camera.position);
     // eslint-disable-next-line no-console
     console.log(
-      'BATTLE_SKY top=#' + sky.material.uniforms.topColor.value.getHexString() +
+      'BATTLE_SKY background=' + String(scene.background) +
+        ' fog=#' + scene.fog.color.getHexString() +
+        ' near=' + scene.fog.near + ' far=' + scene.fog.far +
+        ' top=#' + sky.material.uniforms.topColor.value.getHexString() +
         ' horizon=#' + sky.material.uniforms.horizonColor.value.getHexString() +
         ' band=#' + sky.material.uniforms.horizonBandColor.value.getHexString(),
     );
@@ -693,8 +700,12 @@ function setupShots() {
     ];
     for (let i = 0; i < battleMeteors.length; i += 1) {
       const [ox, oy] = battleMeteors[i];
-      const geo = new THREE.BoxGeometry(0.35, 0.35, 12);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffe8c8 });
+      const geo = new THREE.BoxGeometry(0.12, 0.12, 6);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffa63d,
+        emissive: 0xffa63d,
+        emissiveIntensity: 1,
+      });
       const meteor = new THREE.Mesh(geo, mat);
       meteor.position
         .copy(camera.position)
@@ -703,7 +714,7 @@ function setupShots() {
         .addScaledVector(battleUp, oy);
       meteor.rotation.x = Math.PI / 2 + 0.3;
       meteor.rotation.y = -Math.PI / 2;
-      meteor.rotation.z = 0.3;
+      meteor.rotation.z = -0.7;
       scene.add(meteor);
     }
 
@@ -755,15 +766,28 @@ function setupShots() {
     // Small Roman temple around the platform; the 3x3 SUNFRUIT stays untouched.
     buildTemple(world, surfY, shrineX, shrineZ);
 
-    // Camera relative to the shrine, so the frame is fixed before anything is placed under it.
+    // Anchor to the GOLD PLATFORM, not the generated surface: read the top surface of the
+    // SUNFRUIT platform blocks straight out of the world data (the topmost SUNFRUIT_ID cell at the
+    // shrine centre, plus one for the block's top face), so the eye sits 7 above the platform the
+    // actors actually stand on instead of 7 above whatever the generator left there.
+    let platformBlockY = -1;
+    for (let y = world.sy - 1; y >= 0; y -= 1) {
+      if (world.get(26, y, 24) === SUNFRUIT_ID) {
+        platformBlockY = y;
+        break;
+      }
+    }
+    const platformTopY = (platformBlockY >= 0 ? platformBlockY : shrineY) + 1;
+
+    // Camera relative to the platform, so the frame is fixed before anything is placed under it.
     const winCamX = 26;
-    const winCamY = world.topAt(26, 24) + 9;
-    const winCamZ = 24 - 13;
+    const winCamY = platformTopY + 7;
+    const winCamZ = 24 - 16;
 
     // Clear LEAVES in the cone between that camera and the shrine so the temple reads clean.
     for (let t = 0; t <= 1.0001; t += 0.05) {
       const px = Math.round(winCamX + (26 - winCamX) * t);
-      const py = Math.round(winCamY + (world.topAt(26, 24) + 2 - winCamY) * t);
+      const py = Math.round(winCamY + (platformTopY + 1 - winCamY) * t);
       const pz = Math.round(winCamZ + (24 - winCamZ) * t);
       for (let dx = -3; dx <= 3; dx += 1) {
         for (let dy = -3; dy <= 3; dy += 1) {
@@ -797,10 +821,17 @@ function setupShots() {
 
     // Frame the whole 7x7 temple ring, the gold platform and both figures.
     camera.position.set(winCamX, winCamY, winCamZ);
-    camera.lookAt(26, world.topAt(26, 24) + 2, 24);
+    camera.lookAt(26, platformTopY + 1, 24);
     camera.fov = 58;
     camera.updateProjectionMatrix();
     currentFov = 58;
+    // eslint-disable-next-line no-console
+    console.log(
+      'WIN_PLATFORM platformBlockY=' + platformBlockY +
+        ' platformTopY=' + platformTopY +
+        ' cam=(' + winCamX + ',' + winCamY + ',' + winCamZ + ')' +
+        ' look=(26,' + (platformTopY + 1) + ',24)',
+    );
 
     applyWeather('senja');
     setSky(0x1a1a3e, 0x241F4E);

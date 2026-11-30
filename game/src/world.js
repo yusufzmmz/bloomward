@@ -7,7 +7,9 @@
 // Role in VINEWARD: this module owns the voxel grid (cells, tops, bottoms), all block ids, the
 // world generator (createWorld), and the voxel raycast (raycastVoxel) used for mining and building.
 // topAt() reports the generated surface and is not changed by staging edits, so shot cameras can
-// anchor their heights to it even after the staging code digs or fills the same column.
+// anchor their heights to it even after the staging code digs or fills the same column. Where a
+// frame must stand on built blocks (the gold shrine platform) staging reads get() down the column
+// instead of guessing.
 
 import { plantVegetation } from './growth.js';
 

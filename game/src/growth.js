@@ -6,7 +6,8 @@
 // Role in VINEWARD: this module owns plant lifecycle (seed -> PLANT_1..4 -> SUNFRUIT) and the
 // island tree/bush placement run once at world creation. Block ids are defined locally so world.js
 // can import plantVegetation without a circular import.
-// Shot staging reads PLANT_STAGES to build the together tower and the four-stage growth strip.
+// Shot staging reads PLANT_STAGES to build the together tower and the four-stage growth strip, and
+// reads SUNFRUIT_ID to find the gold platform the win camera is anchored to.
 //
 // Block ids used by this module are defined locally at the top. They are NOT imported from world.js
 // (that would be a circular import after world.js imports plantVegetation from here).

@@ -10,7 +10,8 @@
 // backdrop helpers (createSkyDome, createClouds, createSea, createBlockHighlight, setSky). Its
 // block ids mirror world.js so the render layer stays independent of the data layer.
 // setSky()/setSkyBand() are the one night palette every staged night branch (cover, battle, win)
-// calls, so their horizons always match instead of drifting to black.
+// calls, so their horizons always match instead of drifting to black. The dome is drawn in shot
+// mode too (frame() never runs there), which is why shot branches also centre it on their camera.
 
 import * as THREE from '../vendor/three.module.min.js';
 
