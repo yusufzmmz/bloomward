@@ -235,6 +235,23 @@
     white-space: nowrap;
     display: none;
   }
+  #shotObjective {
+    position: absolute;
+    left: 24px;
+    top: 80px;
+    padding: 14px 18px;
+    background: rgba(4, 20, 21, 0.78);
+    color: #eafff5;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(190, 255, 229, 0.22);
+    backdrop-filter: blur(4px);
+    line-height: 1.6;
+    display: none;
+  }
   #pause-screen {
     background: rgba(4, 22, 22, 0.58);
     backdrop-filter: blur(3px);
@@ -282,6 +299,7 @@
   <div class="sunfruit-score">Sunfruit: <span id="sunfruit-count">0</span></div>
   <div class="blight-progress">Blight: <span id="blight-percent">0</span>%</div>
   <div id="shotCaption"></div>
+  <div id="shotObjective"></div>
 </div>
 
 <script type="module" src="./src/main.js"></script>

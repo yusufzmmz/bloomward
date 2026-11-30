@@ -377,6 +377,7 @@ function setupShots() {
 
     hud.showTitle();
     hud.showShotCaption('Blocks you plant grow into towers. Climb them. Outgrow the Blight.');
+    hud.showShotObjective('OBJECTIVE — Sunfruit 0/5 · Reach the Shrine\nThe Blight is coming');
   } else if (shot === 'grow') {
     // ---- ROBUST GROW STAGING ----
     // Staging platform on centre (24, 24): flatten x in 12..36, z in 16..32.
@@ -540,6 +541,7 @@ function setupShots() {
     }
     scene.fog = new THREE.Fog(0xBFE8D8, 45, 160);
     hud.showShotCaption('THE GARDEN — four growth stages, seed to Sunfruit');
+    hud.showShotObjective('OBJECTIVE — Sunfruit 2/5 · Reach the Shrine\nGrow. Climb. Gather.');
   } else if (shot === 'battle') {
     // ---- BATTLE STAGING (front-facing charge: legionary and wolf run toward camera) ----
     const C = { x: 24, z: 24 };
@@ -559,11 +561,12 @@ function setupShots() {
 
     applyWeather('senja');
 
-    // Legionary at (23, surfY+1, 25.5), rotation.y = Math.PI (facing -Z, toward camera).
+    // Legionary at (23, surfY+1, 25.5), rotation.y = Math.PI, leaning forward (fleeing, glancing back).
     const battleLegionary = createCharacter();
     battleLegionary.name = 'gardener';
     battleLegionary.position.set(23, surfY + 1, 25.5);
     battleLegionary.rotation.y = Math.PI;
+    battleLegionary.rotation.x = 0.25;
     poseNeutral(battleLegionary);
     battleLegionary.scale.setScalar(1.1);
     scene.add(battleLegionary);
@@ -585,23 +588,25 @@ function setupShots() {
     if (bT) bT.rotation.x = -0.12;
     if (bC) bC.rotation.x = 0.45;
 
-    // Wolf at (25.5, surfY+1, 28.5), rotation.y = Math.PI (chasing toward camera, behind legionary's right).
+    // Wolf AIRBORNE mid-lunge at (25.5, surfY+2.3, 28.5), rotation.y = Math.PI, pitched forward.
     const battleWolf = createWolf();
     battleWolf.name = 'wolf';
-    battleWolf.position.set(25.5, surfY + 1, 28.5);
+    battleWolf.position.set(25.5, surfY + 2.3, 28.5);
     battleWolf.rotation.y = Math.PI;
+    battleWolf.rotation.x = -0.5;
     battleWolf.scale.setScalar(1.2);
     scene.add(battleWolf);
 
+    // Wolf legs tucked toward the body (airborne).
     const wLFL = battleWolf.getObjectByName('left-front-leg');
     const wRFL = battleWolf.getObjectByName('right-front-leg');
     const wLHL = battleWolf.getObjectByName('left-hind-leg');
     const wRHL = battleWolf.getObjectByName('right-hind-leg');
     const wBody = battleWolf.getObjectByName('body');
-    if (wLFL) wLFL.rotation.x = -0.4;
-    if (wRFL) wRFL.rotation.x = 0.4;
-    if (wLHL) wLHL.rotation.x = 0.4;
-    if (wRHL) wRHL.rotation.x = -0.4;
+    if (wLFL) wLFL.rotation.x = -0.9;
+    if (wRFL) wRFL.rotation.x = 0.9;
+    if (wLHL) wLHL.rotation.x = 0.9;
+    if (wRHL) wRHL.rotation.x = -0.9;
     if (wBody) wBody.rotation.x = 0;
 
     // Defenders remaining, the sunfruit close to being won.
@@ -632,6 +637,7 @@ function setupShots() {
     // eslint-disable-next-line no-console
     console.log('CAM_BLOCK=' + world.get(24, camY, 19));
     hud.showShotCaption('THE CHASE — the Blight at 79%');
+    hud.showShotObjective('OBJECTIVE — Sunfruit 4/5 · Reach the Shrine\nBlight 79% — RUN');
   } else if (shot === 'win') {
     // ---- WIN STAGING (temple interior vs rampaging bull, senja, Sunfruit 5 / Blight 0%) ----
     const C = { x: 24, z: 24 };
@@ -709,7 +715,9 @@ function setupShots() {
     hud.hideTitle();
     hud.showGame();
     hud.hidePause();
+    hud.showWinScreen('The shrine is held — Sunfruit 5/5', Math.round(accumulator));
     hud.showShotCaption('THE SHRINE IS HELD — Sunfruit 5/5');
+    hud.showShotObjective('OBJECTIVE — Sunfruit 5/5 · Reach the Shrine\nShrine held — the garden endures');
   } else if (shot === 'title') {
     stageCover();
     const C = { x: 24, z: 24 };
@@ -983,14 +991,25 @@ function stageTogether() {
   }
   world.set(27, surfY + 2, 30, SUNFRUIT_ID);
 
-  // Legionary, facing the temple across the foreground.
-  const legionary = createCharacter();
-  legionary.name = 'gardener';
-  legionary.position.set(28, surfY + 1, 31);
-  legionary.rotation.y = 0;
-  poseNeutral(legionary);
-  legionary.scale.setScalar(1.3);
-  scene.add(legionary);
+  // Climbing tower at (31, z 28): a grown column of plant stages with a ledge and crown.
+  for (let h = 1; h <= 8; h += 1) {
+    const stage = [PLANT_2, PLANT_3, PLANT_4][(h - 1) % 3];
+    world.set(31, surfY + h, 28, stage);
+  }
+  // LEAVES ledge.
+  world.set(30, surfY + 4, 28, LEAVES);
+  world.set(31, surfY + 4, 29, LEAVES);
+  // SUNFRUIT crown at the top.
+  world.set(31, surfY + 9, 28, SUNFRUIT_ID);
+
+  // Climber legionary standing on the ledge, facing the tower.
+  const climber = createCharacter();
+  climber.name = 'gardener';
+  climber.position.set(30, surfY + 5, 28);
+  climber.rotation.y = Math.PI / 2;
+  poseNeutral(climber);
+  climber.scale.setScalar(1.0);
+  scene.add(climber);
 
   // Camera far back and high for a wide elevated panorama.
       camera.position.set(24, surfY + 15, 52);

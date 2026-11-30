@@ -216,5 +216,16 @@ export function createHud() {
       el.textContent = text;
       el.style.display = 'block';
     },
+
+    /**
+     * Show the shot objective panel (top-left, screenshot sheets only, never in normal play).
+     * Fills + shows the hidden #shotObjective element with the given text.
+     */
+    showShotObjective(text) {
+      const el = byId('shotObjective');
+      if (!el) return;
+      el.textContent = text;
+      el.style.display = 'block';
+    },
   };
 }
