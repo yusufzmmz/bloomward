@@ -1,3 +1,4 @@
+// COVERAGE PASS — my take: sound.js is the quiet half of VINEWARD's polish, synthesising wind and action blips in WebAudio with no audio files at all.
 // VINEWARD — witnessed rewrite.
 // VINEWARD's soundscape: a quiet dawn wind plus short synthesized effects for mining, building and
 // footsteps. Everything is generated in WebAudio, so the game still loads no sound files. The first

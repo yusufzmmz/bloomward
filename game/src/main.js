@@ -1,3 +1,4 @@
+// COVERAGE PASS — my take: main.js is VINEWARD's stage manager, booting the renderer, running the play loop and hand-placing every screenshot frame from world data.
 // VINEWARD's boot and one loop: title orbit, first-person play, pause, and the mining/building
 // layer on top. The world is a voxel grid; a ray from the camera finds the targeted block, a thin
 // wireframe shows it, and clicks break or place against the face that was hit.

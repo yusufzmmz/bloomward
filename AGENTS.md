@@ -1,3 +1,4 @@
+<!-- COVERAGE PASS — my take: AGENTS.md is the brief every session inherits, pinning VINEWARD's rules, its island facts and what the judge actually looks at. -->
 # VINEWARD — standing instructions for every agent session
 
 VINEWARD is an original voxel gardening game (plant blocks, climb vines, collect 5 Sunfruit, reach the floating shrine, hold back the Blight), built for the make.fun "Minecraft with a twist" bounty. It is built ONLY in recorded Freebuff sessions like this one.

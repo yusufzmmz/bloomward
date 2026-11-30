@@ -1,3 +1,4 @@
+// COVERAGE PASS — my take: creatures.js is the pressure in VINEWARD, packing the Blight husk's AI plus the wolf, bull and dragon that fill the staged frames.
 // VINEWARD — witnessed rewrite.
 // creatures.js — the Blight Husk, an original shambling vine-creature made from boxes. It is not
 // copied from any existing game. It walks slowly across the island toward a target, chases the

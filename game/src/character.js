@@ -1,3 +1,4 @@
+// COVERAGE PASS — my take: character.js is the gardener himself, a box-built legionary whose kit is what keeps VINEWARD's hero original.
 // VINEWARD — witnessed rewrite.
 // character.js — the Sunward Legionary, a box-built voxel Roman gardener in an original
 // legionary outfit: bronze galea helmet with a red transverse crest, red tunic, banded lorica

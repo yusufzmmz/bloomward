@@ -1,3 +1,4 @@
+// COVERAGE PASS — my take: render.js is what the player actually sees, meshing the voxels and painting the senja sky, sea and clouds behind them.
 // VINEWARD — witnessed rewrite.
 // Turning VINEWARD's voxels into triangles, and the mint-and-teal dawn behind them.
 //

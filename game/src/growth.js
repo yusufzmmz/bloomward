@@ -1,3 +1,4 @@
+// COVERAGE PASS — my take: growth.js is the garden's clock, walking seeds up through their stages to Sunfruit and planting the island's trees and bushes.
 // VINEWARD — witnessed rewrite.
 // Vegetation growth: after world.js has laid down the island's soil and stone, this module grows
 // the living layer on top of it. Trees are bark trunks with lumpy leaf crowns; bushes are low leaf

@@ -1,3 +1,4 @@
+// COVERAGE PASS — my take: world.js is the island's ground truth, holding the voxel grid, its seeded terrain and the raycast every mining swing needs.
 // VINEWARD — witnessed rewrite.
 // VINEWARD's world data and terrain generation. One small floating island in a 48x48 voxel
 // footprint: a heightmapped disc of grass over dirt over stone, tapering underneath to a rounded

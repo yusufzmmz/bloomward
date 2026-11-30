@@ -1,3 +1,4 @@
+// COVERAGE PASS — my take: player.js is the body in the world, an AABB that walks, jumps and collides so the camera has a real place to stand.
 // VINEWARD — witnessed rewrite.
 // VINEWARD's walker: a small AABB moved through the voxel grid one axis at a time, with gravity,
 // jumping, a one-block step-up and pointer-lock mouse look. The camera itself is written by
