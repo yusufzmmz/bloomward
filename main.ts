@@ -1,13 +1,13 @@
-// A working make-minecraft-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Pocket Quarry, a
-// plain 2D canvas block sandbox: dig down through the ground, place blocks and bring up six gems, with
-// one plain twist (sand falls when nothing holds it up), a title screen, a gem count and a clock, lava
-// to lose in and a restart, flat colours and no sound. Build your own voxel sandbox with a twist (2D or
-// 3D, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// VINEWARD's entrypoint, Node 22 and the standard library only. The game lives in game/ beside this
+// file: an index.html and ES modules the browser opens straight off disk, Three.js vendored under
+// game/vendor/, nothing fetched over the network. This program is the hand-in step: it copies game/
+// and screenshots/ into /output, then lets the vendored make.fun library write /output/dossier.json,
+// the summary the judge reads. The game in one breath: gather five Sunfruit, climb the vines, reach
+// the floating shrine, and hold back the Blight that is eating the island around you.
+//
+// Written for the final submission: the starter header is gone, and after the library builds the
+// dossier this file adds VINEWARD's title, tagline and controls (the VINEWARD constant below) to it,
+// so the entry names itself instead of leaving the reader to dig those out of the sources.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -22,6 +22,17 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// VINEWARD in its own words, kept in one place so the dossier and this file cannot drift apart.
+const VINEWARD = {
+  title: 'VINEWARD',
+  tagline: 'plant blocks, climb the vines, outgrow the Blight',
+  controls: [
+    'WASD walk, mouse to look, Space to jump (click the canvas to lock the pointer)',
+    'Left click breaks a block, right click places the selected one',
+    'E harvests a ripe Sunfruit, 1-7 or the wheel picks a hotbar slot; Esc pauses',
+  ],
+} as const;
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -40,9 +51,18 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 try {
+  const built = buildDossier(out, caps);
+  // The library's document, read back and re-serialised with VINEWARD's fields last: canonical key
+  // order is preserved, so two runs on the same tree still write byte-identical dossiers.
+  const dossier = JSON.parse(new TextDecoder().decode(built)) as Record<string, unknown>;
   writeFileSync(
     join(out, 'dossier.json'),
-    buildDossier(out, caps),
+    JSON.stringify({
+      ...dossier,
+      title: VINEWARD.title,
+      tagline: VINEWARD.tagline,
+      controls: [...VINEWARD.controls],
+    }),
   );
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;

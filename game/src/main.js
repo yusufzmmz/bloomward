@@ -766,81 +766,76 @@ function setupShots() {
     // Small Roman temple around the platform; the 3x3 SUNFRUIT stays untouched.
     buildTemple(world, surfY, shrineX, shrineZ);
 
-    // Camera offsets measured FROM the legionary actor: up 6 and back 13 raise the lens so the
-    // temple ring reads over the platform. The lateral offset stays 4, because at 6 the temple's
-    // own near-left column stands dead centre on the sightline and hides him at this seed.
-    const WIN_CAM_LEFT = 4;
-    const WIN_CAM_UP = 6;
-    const WIN_CAM_BACK = 13;
+    // The win frame hangs on one actor, not on a guessed point: WIN_CAM is the eye's offset from the
+    // legionary's own position. Up 6 and back 13 lift the lens clear of the platform so the temple
+    // ring reads over it; the sideways 4 keeps the temple's near-left column off the sightline (at 6
+    // that column sat dead centre and hid him at this seed).
+    const WIN_CAM = { left: 4, up: 6, back: 13, aim: 1, fov: 58 };
 
-    // Defender standing ON the gold platform, front to the camera. The lens is a fixed offset from
-    // his position, so his yaw is just the reverse of that offset.
+    // Defender on the gold platform, front to the camera: with the lens a fixed offset away, his yaw
+    // is just that offset reversed.
     const winHeroX = 25.2;
     const winHeroZ = 23.4;
     const winLegionary = createCharacter();
     winLegionary.name = 'gardener';
     winLegionary.position.set(winHeroX, shrineY + 1, winHeroZ);
-    winLegionary.rotation.y = Math.atan2(-WIN_CAM_LEFT, -WIN_CAM_BACK);
+    winLegionary.rotation.y = Math.atan2(-WIN_CAM.left, -WIN_CAM.back);
     poseNeutral(winLegionary);
     winLegionary.scale.setScalar(1.0);
     scene.add(winLegionary);
 
-    // Rampaging bull beside him on the same gold platform, yawed at the same lens.
+    // Rampaging bull beside him on the same gold platform, turned toward the same lens.
     const winBull = createBull();
     winBull.name = 'bull';
     winBull.position.set(26.9, shrineY + 1, 24.6);
     winBull.rotation.y = Math.atan2(
-      winHeroX - WIN_CAM_LEFT - 26.9,
-      winHeroZ - WIN_CAM_BACK - 24.6,
+      winHeroX - WIN_CAM.left - 26.9,
+      winHeroZ - WIN_CAM.back - 24.6,
     );
     poseRampage(winBull);
     winBull.scale.setScalar(0.75);
     scene.add(winBull);
 
-    // Anchor the camera to the legionary ACTOR: read his placed world position back out of the
-    // object and build the eye from it, so the figure that must be on screen defines the frame.
+    // Place the actor first, then read his world position back out of the object and build the eye
+    // from it: the figure that has to be on screen is what defines the frame.
     const lx = winLegionary.position.x;
     const ly = winLegionary.position.y;
     const lz = winLegionary.position.z;
-    camera.position.set(lx - WIN_CAM_LEFT, ly + WIN_CAM_UP, lz - WIN_CAM_BACK);
-    camera.lookAt(lx, ly + 1, lz);
-    camera.fov = 58;
+    camera.position.set(lx - WIN_CAM.left, ly + WIN_CAM.up, lz - WIN_CAM.back);
+    camera.lookAt(lx, ly + WIN_CAM.aim, lz);
+    camera.fov = WIN_CAM.fov;
     camera.updateProjectionMatrix();
-    currentFov = 58;
+    currentFov = WIN_CAM.fov;
     // eslint-disable-next-line no-console
     console.log(
       'WIN_ANCHOR legionary=(' + lx + ',' + ly + ',' + lz + ')' +
         ' cam=(' + camera.position.x + ',' + camera.position.y + ',' + camera.position.z + ')' +
-        ' look=(' + lx + ',' + (ly + 1) + ',' + lz + ') fov=58',
+        ' look=(' + lx + ',' + (ly + WIN_CAM.aim) + ',' + lz + ') fov=' + WIN_CAM.fov,
     );
 
-    // Brute-force grove clearing. The radius-3 cone was far too narrow for a 58-degree frame: a
-    // canopy two blocks off the line still covered the legionary. Clear EVERY LEAVES and BARK block
-    // inside a 9-block sphere around the legionary, and the same sphere around the eye, so the
-    // platform sits in an open clearing and nothing growing can stand between lens and actor.
+    // An open grove for the win frame. A narrow cone from the eye did not survive a 58-degree lens:
+    // canopy two blocks off the sightline still landed on the legionary. So sweep a 9-block sphere
+    // around the actor and a second one around the eye, and drop every LEAVES and BARK cell inside
+    // either — the platform ends up in a clearing with nothing growing between lens and actor.
     const WIN_CLEAR_RADIUS = 9;
-    const winClearR2 = WIN_CLEAR_RADIUS * WIN_CLEAR_RADIUS;
-    const winClearCentres = [
+    const winClearSq = WIN_CLEAR_RADIUS ** 2;
+    const winSight = [
       [lx, ly, lz],
       [camera.position.x, camera.position.y, camera.position.z],
     ];
     let winCleared = 0;
-    for (let c = 0; c < winClearCentres.length; c += 1) {
-      const cx = winClearCentres[c][0];
-      const cy = winClearCentres[c][1];
-      const cz = winClearCentres[c][2];
-      for (let x = Math.floor(cx - WIN_CLEAR_RADIUS); x <= Math.ceil(cx + WIN_CLEAR_RADIUS); x += 1) {
-        for (let y = Math.floor(cy - WIN_CLEAR_RADIUS); y <= Math.ceil(cy + WIN_CLEAR_RADIUS); y += 1) {
-          for (let z = Math.floor(cz - WIN_CLEAR_RADIUS); z <= Math.ceil(cz + WIN_CLEAR_RADIUS); z += 1) {
-            const dx = x + 0.5 - cx;
-            const dy = y + 0.5 - cy;
-            const dz = z + 0.5 - cz;
-            if (dx * dx + dy * dy + dz * dz > winClearR2) continue;
-            const id = world.get(x, y, z);
-            if (id === LEAVES || id === BARK) {
-              world.set(x, y, z, AIR);
-              winCleared += 1;
-            }
+    for (const [sx, sy, sz] of winSight) {
+      for (let x = Math.floor(sx - WIN_CLEAR_RADIUS); x <= Math.ceil(sx + WIN_CLEAR_RADIUS); x += 1) {
+        for (let y = Math.floor(sy - WIN_CLEAR_RADIUS); y <= Math.ceil(sy + WIN_CLEAR_RADIUS); y += 1) {
+          for (let z = Math.floor(sz - WIN_CLEAR_RADIUS); z <= Math.ceil(sz + WIN_CLEAR_RADIUS); z += 1) {
+            const offX = x + 0.5 - sx;
+            const offY = y + 0.5 - sy;
+            const offZ = z + 0.5 - sz;
+            if (offX * offX + offY * offY + offZ * offZ > winClearSq) continue;
+            const cell = world.get(x, y, z);
+            if (cell !== LEAVES && cell !== BARK) continue;
+            world.set(x, y, z, AIR);
+            winCleared += 1;
           }
         }
       }
@@ -848,7 +843,7 @@ function setupShots() {
     // eslint-disable-next-line no-console
     console.log(
       'WIN_CLEAR radius=' + WIN_CLEAR_RADIUS +
-        ' spheres=' + winClearCentres.length +
+        ' spheres=' + winSight.length +
         ' cleared=' + winCleared +
         ' leaves_and_bark',
     );
