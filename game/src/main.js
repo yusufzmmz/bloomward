@@ -32,6 +32,7 @@ import {
   createSea,
   createSkyDome,
   setSky,
+  setSkyBand,
 } from './render.js';
 import { createCharacter, poseMining, poseNeutral, poseSwing } from './character.js';
 import { createBull, createHusk, createWolf, poseRampage, updateHusk, createDragon } from './creatures.js';
@@ -360,7 +361,7 @@ function setupShots() {
 
     const coverBull = createBull();
     coverBull.name = 'bull';
-    coverBull.position.set(26.5, world.topAt(26.5, 29) + 1, 29);
+    coverBull.position.set(26.5, world.topAt(27, 29) + 1, 29);
     coverBull.rotation.y = 0;
     coverBull.scale.setScalar(1.5);
     scene.add(coverBull);
@@ -373,17 +374,26 @@ function setupShots() {
     currentFov = 55;
 
     applyWeather('senja');
-    setSky(0x1a1a3e, 0x2a2356);
+    setSky(0x1a1a3e, 0x241F4E);
+    setSkyBand(0x241F4E);
     scene.fog = new THREE.Fog(0x2A2356, 45, 170);
+    rebuildIsland();
 
     // Meteor shower: 6 glowing streaks high behind the island.
-    for (let i = 0; i < 6; i += 1) {
-      const mx = 6 + Math.random() * 24;
-      const my = surfY + 18 + Math.random() * 12;
-      const mz = 4 + Math.random() * 10;
-      const len = 6 + Math.random() * 4;
-      const geo = new THREE.BoxGeometry(0.12, 0.12, len);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffe8c8, transparent: true, opacity: 0.9 });
+    const coverMeteors = [
+      [8, 24, 8],
+      [14, 27, 6],
+      [20, 23, 10],
+      [26, 28, 5],
+      [30, 25, 9],
+      [11, 29, 12],
+    ];
+    for (let i = 0; i < coverMeteors.length; i += 1) {
+      const [mx, myOff, mz] = coverMeteors[i];
+      const my = surfY + myOff;
+      const len = 10 + (i % 3) * 3;
+      const geo = new THREE.BoxGeometry(0.35, 0.35, len);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffe8c8 });
       const meteor = new THREE.Mesh(geo, mat);
       meteor.position.set(mx, my, mz);
       meteor.rotation.x = Math.PI / 2 + 0.3;
@@ -395,9 +405,10 @@ function setupShots() {
     // Dragon flying above the island as a silhouette against the meteor sky.
     const coverDragon = createDragon();
     coverDragon.name = 'dragon';
-    coverDragon.position.set(14, surfY + 15, 16);
+    coverDragon.position.set(18, surfY + 13, 18);
     coverDragon.rotation.y = Math.PI * 0.25;
-    coverDragon.rotation.z = 0.2;
+    coverDragon.rotation.z = 0.35;
+    coverDragon.scale.setScalar(1.8);
     scene.add(coverDragon);
 
     hud.showTitle();
@@ -545,24 +556,25 @@ function setupShots() {
     hud.updateSunfruitScore(1);
     hud.updateBlightProgress(0);
   } else if (shot === 'together') {
-    stageTogether();
-    // Glowing guide row along the platform's south edge toward the temple.
+    // Clear the sky above the platform BEFORE stageTogether so the tower and strip aren't erased.
     const togetherC = { x: 24, z: 24 };
     const togetherSurfY = world.topAt(togetherC.x, togetherC.z);
-    for (let x = 18; x <= 30; x += 2) {
-      world.set(x, togetherSurfY + 1, 33, SUNFRUIT_ID);
-    }
-
-    // Clear the sky above the platform so the frame reads clean, except inside the temple box.
     for (let x = 17; x <= 35; x += 1) {
       for (let z = 15; z <= 33; z += 1) {
         if (x >= 22 && x <= 30 && z >= 20 && z <= 28) continue;
+        if (x === 31 && z === 28) continue;
+        if (x === 27 && z === 30) continue;
         for (let y = togetherSurfY + 2; y < world.sy; y += 1) {
           if (world.get(x, y, z) !== AIR) {
             world.set(x, y, z, AIR);
           }
         }
       }
+    }
+    stageTogether();
+    // Glowing guide row along the platform's south edge toward the temple.
+    for (let x = 18; x <= 30; x += 2) {
+      world.set(x, togetherSurfY + 1, 33, SUNFRUIT_ID);
     }
     scene.fog = new THREE.Fog(0xBFE8D8, 45, 160);
     hud.showShotCaption('THE GARDEN — four growth stages, seed to Sunfruit');
@@ -585,8 +597,10 @@ function setupShots() {
     }
 
     applyWeather('senja');
-    setSky(0x1a1a3e, 0x2a2356);
+    setSky(0x1a1a3e, 0x241F4E);
+    setSkyBand(0x241F4E);
     scene.fog = new THREE.Fog(0x2A2356, 45, 170);
+    rebuildIsland();
 
     // Legionary at (23, surfY+1, 25.5), rotation.y = Math.PI, leaning forward (fleeing, glancing back).
     const battleLegionary = createCharacter();
@@ -615,12 +629,16 @@ function setupShots() {
     if (bT) bT.rotation.x = -0.12;
     if (bC) bC.rotation.x = 0.45;
 
+    // Legionary head turn — glance back over the shoulder.
+    const bHelmet = battleLegionary.getObjectByName('helmet');
+    if (bHelmet) bHelmet.rotation.y = -0.7;
+
     // Wolf AIRBORNE mid-lunge at (25.5, surfY+2.3, 28.5), rotation.y = Math.PI, pitched forward.
     const battleWolf = createWolf();
     battleWolf.name = 'wolf';
-    battleWolf.position.set(25.5, surfY + 2.3, 28.5);
+    battleWolf.position.set(25.5, surfY + 2.0, 28.5);
     battleWolf.rotation.y = Math.PI;
-    battleWolf.rotation.x = -0.5;
+    battleWolf.rotation.x = 0.45;
     battleWolf.scale.setScalar(1.2);
     scene.add(battleWolf);
 
@@ -654,8 +672,10 @@ function setupShots() {
     currentFov = 50;
 
     applyWeather('senja');
-    setSky(0x1a1a3e, 0x2a2356);
+    setSky(0x1a1a3e, 0x241F4E);
+    setSkyBand(0x241F4E);
     scene.fog = new THREE.Fog(0x2A2356, 45, 170);
+    rebuildIsland();
 
     // Blight edge along the east rim of the clearing, the purple the runners are fleeing from.
     for (let z = 18; z <= 30; z += 2) {
@@ -701,7 +721,7 @@ function setupShots() {
     // Defender on the shrine platform, facing the bull across the cella.
     const winLegionary = createCharacter();
     winLegionary.name = 'gardener';
-    winLegionary.position.set(25, shrineY + 1, 24);
+    winLegionary.position.set(24.5, shrineY + 1, 23);
     winLegionary.rotation.y = Math.PI / 2;
     poseNeutral(winLegionary);
     winLegionary.scale.setScalar(1.0);
@@ -710,30 +730,36 @@ function setupShots() {
     // Rampaging bull facing the legionary from the other side of the cella.
     const winBull = createBull();
     winBull.name = 'bull';
-    winBull.position.set(27, shrineY + 1, 24);
+    winBull.position.set(27.5, shrineY + 1, 25);
     winBull.rotation.y = -Math.PI / 2;
     poseRampage(winBull);
     scene.add(winBull);
 
     // Camera inside the colonnade looking across the cella at both fighters.
-    camera.position.set(22.3, shrineY + 2.6, 24);
-    camera.lookAt(26.5, shrineY + 1.8, 24);
+    camera.position.set(20.5, shrineY + 2.8, 24);
+    camera.lookAt(26, shrineY + 1.6, 24);
     camera.fov = 50;
     camera.updateProjectionMatrix();
     currentFov = 50;
 
     applyWeather('senja');
-    setSky(0x1a1a3e, 0x2a2356);
+    setSky(0x1a1a3e, 0x241F4E);
+    setSkyBand(0x241F4E);
     scene.fog = new THREE.Fog(0x2A2356, 45, 170);
+    rebuildIsland();
 
     // Meteor shower: 3 glowing streaks in the background sky.
-    for (let i = 0; i < 3; i += 1) {
-      const mx = 10 + Math.random() * 20;
-      const my = shrineY + 8 + Math.random() * 8;
-      const mz = 4 + Math.random() * 10;
-      const len = 6 + Math.random() * 4;
-      const geo = new THREE.BoxGeometry(0.12, 0.12, len);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffe8c8, transparent: true, opacity: 0.9 });
+    const winMeteors = [
+      [10, 22, 6],
+      [18, 26, 4],
+      [28, 24, 8],
+    ];
+    for (let i = 0; i < winMeteors.length; i += 1) {
+      const [mx, myOff, mz] = winMeteors[i];
+      const my = shrineY + myOff;
+      const len = 10 + i * 3;
+      const geo = new THREE.BoxGeometry(0.35, 0.35, len);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffe8c8 });
       const meteor = new THREE.Mesh(geo, mat);
       meteor.position.set(mx, my, mz);
       meteor.rotation.x = Math.PI / 2 + 0.3;
@@ -1069,7 +1095,8 @@ function stageTogether() {
     // Dragon far in the background sky.
     const togetherDragon = createDragon();
     togetherDragon.name = 'dragon';
-    togetherDragon.position.set(24, surfY + 20, 6);
+    togetherDragon.position.set(24, surfY + 17, 6);
+    togetherDragon.scale.setScalar(2.0);
     scene.add(togetherDragon);
 
     hud.updateSunfruitScore(2);
@@ -1090,12 +1117,12 @@ function stageTogether() {
     hud.showGame();
     hud.hidePause();
 
-  // Debug: count non-AIR blocks in the temple box x 23..29, y surfY+1..surfY+10, z 21..27.
+  // Debug: count non-AIR blocks in the temple box x 22..30, y surfY+1..surfY+11, z 20..28.
   {
     let n = 0;
-    for (let x = 23; x <= 29; x += 1) {
-      for (let y = surfY + 1; y <= surfY + 10; y += 1) {
-        for (let z = 21; z <= 27; z += 1) {
+    for (let x = 22; x <= 30; x += 1) {
+      for (let y = surfY + 1; y <= surfY + 11; y += 1) {
+        for (let z = 20; z <= 28; z += 1) {
           if (world.get(x, y, z) !== AIR) n += 1;
         }
       }

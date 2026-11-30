@@ -507,6 +507,12 @@ export function setSky(topColor, horizonColor) {
   }
 }
 
+export function setSkyBand(color) {
+  if (skyDome) {
+    skyDome.material.uniforms.horizonBandColor.value = linear(color);
+  }
+}
+
 let skyDome = null;
 
 export function createSkyDome() {
@@ -517,6 +523,7 @@ export function createSkyDome() {
     uniforms: {
       topColor: { value: linear('#2f8f86') },
       horizonColor: { value: linear('#c9f7e2') },
+      horizonBandColor: { value: linear('#ffc994') },
       sunColor: { value: linear('#ffd8a8') },
       sunDir: { value: new THREE.Vector3(-0.46, 0.38, -0.8).normalize() },
     },
@@ -530,6 +537,7 @@ export function createSkyDome() {
     fragmentShader: `
       uniform vec3 topColor;
       uniform vec3 horizonColor;
+      uniform vec3 horizonBandColor;
       uniform vec3 sunColor;
       uniform vec3 sunDir;
       varying vec3 vDirection;
@@ -541,7 +549,7 @@ export function createSkyDome() {
 
         // A soft peach band where the sky meets the sea of air.
         float band = smoothstep(0.0, 0.18, 1.0 - abs(direction.y - 0.02) * 5.0);
-        color = mix(color, vec3(1.0, 0.78, 0.58), band * 0.1);
+        color = mix(color, horizonBandColor, band * 0.1);
 
         // The low sun: a wide glow and a small disk.
         vec3 sun = normalize(sunDir);

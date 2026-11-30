@@ -96,7 +96,7 @@ export function createHud() {
           <button id="restart-button" class="start" type="button">Restart</button>
           <p class="controls">WASD move · mouse look · space jump · LMB break · RMB place</p>
         `;
-        hud.appendChild(el);
+        document.body.appendChild(el);
         overlay = el;
       }
       overlay.classList.remove('hidden');
