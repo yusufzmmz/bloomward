@@ -544,17 +544,17 @@ export function createSkyDome() {
       void main() {
         vec3 direction = normalize(vDirection);
         float height = clamp(direction.y * 0.5 + 0.5, 0.0, 1.0);
-        float mixAmount = smoothstep(0.48, 0.98, height);
+        float mixAmount = smoothstep(0.55, 0.92, height);
         vec3 color = mix(horizonColor, topColor, mixAmount);
 
-        // A soft peach band where the sky meets the sea of air.
-        float band = smoothstep(0.0, 0.18, 1.0 - abs(direction.y - 0.02) * 5.0);
-        color = mix(color, horizonBandColor, band * 0.1);
+        // A soft peach band where the sky meets the horizon — wide, gentle falloff, no hard seam.
+        float band = smoothstep(0.0, 0.35, 1.0 - abs(direction.y - 0.0) * 3.0);
+        color = mix(color, horizonBandColor, band * 0.08);
 
         // The low sun: a wide glow and a small disk.
         vec3 sun = normalize(sunDir);
-        float glow = pow(max(dot(direction, sun), 0.0), 18.0);
-        color += sunColor * glow * 0.45;
+        float glow = pow(max(dot(direction, sun), 0.0), 16.0);
+        color += sunColor * glow * 0.35;
         float disk = smoothstep(0.9992, 0.9998, dot(direction, sun));
         color = mix(color, vec3(1.0, 0.93, 0.78), disk);
 

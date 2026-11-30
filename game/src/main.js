@@ -379,6 +379,9 @@ function setupShots() {
     scene.fog = new THREE.Fog(0x2A2356, 45, 170);
     rebuildIsland();
 
+    // Raise night ambient so the temple silhouette and dragon read against the indigo sky.
+    AMBIENT.intensity = 0.7;
+
     // Meteor shower: 6 glowing streaks high behind the island.
     const coverMeteors = [
       [8, 24, 8],
@@ -602,11 +605,11 @@ function setupShots() {
     scene.fog = new THREE.Fog(0x2A2356, 45, 170);
     rebuildIsland();
 
-    // Legionary at (23, surfY+1, 25.5), rotation.y = Math.PI, leaning forward (fleeing, glancing back).
+    // Legionary at (23, surfY+1, 25.5), rotation.y = 0 (facing -Z, charging toward camera), low-angle view.
     const battleLegionary = createCharacter();
     battleLegionary.name = 'gardener';
     battleLegionary.position.set(23, surfY + 1, 25.5);
-    battleLegionary.rotation.y = Math.PI;
+    battleLegionary.rotation.y = 0;
     battleLegionary.rotation.x = 0.25;
     poseNeutral(battleLegionary);
     battleLegionary.scale.setScalar(1.1);
@@ -633,11 +636,11 @@ function setupShots() {
     const bHelmet = battleLegionary.getObjectByName('helmet');
     if (bHelmet) bHelmet.rotation.y = -0.7;
 
-    // Wolf AIRBORNE mid-lunge at (25.5, surfY+2.3, 28.5), rotation.y = Math.PI, pitched forward.
+    // Wolf grounded at the legionary's right shoulder, same run direction (-Z, toward camera).
     const battleWolf = createWolf();
     battleWolf.name = 'wolf';
-    battleWolf.position.set(25.5, surfY + 2.0, 28.5);
-    battleWolf.rotation.y = Math.PI;
+    battleWolf.position.set(24, surfY + 1, 25.5);
+    battleWolf.rotation.y = 0;
     battleWolf.rotation.x = 0.45;
     battleWolf.scale.setScalar(1.2);
     scene.add(battleWolf);
@@ -672,10 +675,32 @@ function setupShots() {
     currentFov = 50;
 
     applyWeather('senja');
-    setSky(0x1a1a3e, 0x241F4E);
-    setSkyBand(0x241F4E);
+    setSky(0x2A2356, 0x2A2356);
+    setSkyBand(0x1a1a3e);
     scene.fog = new THREE.Fog(0x2A2356, 45, 170);
     rebuildIsland();
+
+    // Meteors: 5 bright streaks inside the battle camera frustum.
+    const battleMeteors = [
+      [20, 5, 22],
+      [22, 7, 24],
+      [24, 4, 26],
+      [26, 8, 23],
+      [28, 6, 25],
+    ];
+    for (let i = 0; i < battleMeteors.length; i += 1) {
+      const [mx, myOff, mz] = battleMeteors[i];
+      const my = surfY + 3 + myOff;
+      const len = 12 + i;
+      const geo = new THREE.BoxGeometry(0.35, 0.35, len);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffe8c8 });
+      const meteor = new THREE.Mesh(geo, mat);
+      meteor.position.set(mx, my, mz);
+      meteor.rotation.x = Math.PI / 2 + 0.3;
+      meteor.rotation.y = -Math.PI / 2;
+      meteor.rotation.z = 0.3;
+      scene.add(meteor);
+    }
 
     // Blight edge along the east rim of the clearing, the purple the runners are fleeing from.
     for (let z = 18; z <= 30; z += 2) {
@@ -735,12 +760,12 @@ function setupShots() {
     poseRampage(winBull);
     scene.add(winBull);
 
-    // Camera inside the colonnade looking across the cella at both fighters.
-    camera.position.set(20.5, shrineY + 2.8, 24);
-    camera.lookAt(26, shrineY + 1.6, 24);
-    camera.fov = 50;
+    // Camera pulled back and up to frame the full 7×7 temple ring, gold platform, legionary and bull.
+    camera.position.set(32, shrineY + 6, 32);
+    camera.lookAt(26, shrineY + 1.5, 24);
+    camera.fov = 40;
     camera.updateProjectionMatrix();
-    currentFov = 50;
+    currentFov = 40;
 
     applyWeather('senja');
     setSky(0x1a1a3e, 0x241F4E);
@@ -786,7 +811,7 @@ function setupShots() {
     hud.hideTitle();
     hud.showGame();
     hud.hidePause();
-    hud.showWinScreen('The shrine is held — Sunfruit 5/5', Math.round(accumulator));
+    hud.showWinScreen('The shrine is held — Sunfruit 5/5', 42);
     hud.showShotCaption('THE SHRINE IS HELD — Sunfruit 5/5');
     hud.showShotObjective('OBJECTIVE — Sunfruit 5/5 · Reach the Shrine\nShrine held — the garden endures');
   } else if (shot === 'title') {
@@ -1015,10 +1040,9 @@ function stageTogether() {
   buildTemple(world, surfY, 26, 24);
 
   // A small clump of tall trees on the left and right so the sky meets the world frame-to-frame.
+  // Keep only the top-corner trees (8,38) and (40,38) — clear the bottom ones that block the tower/strip.
   const trees = [
-    [8, 10],
     [8, 38],
-    [40, 10],
     [40, 38],
   ];
   for (const [tx, tz] of trees) {
@@ -1082,12 +1106,28 @@ function stageTogether() {
   climber.scale.setScalar(1.0);
   scene.add(climber);
 
-  // Camera far back and high for a wide elevated panorama.
-      camera.position.set(24, surfY + 15, 52);
-    camera.lookAt(24, surfY + 2, 24);
-    camera.fov = 55;
-    camera.updateProjectionMatrix();
-    currentFov = 55;
+  // Camera aimed at the tower (31, 28) and growth strip (z=30) so both read in frame.
+  camera.position.set(20, surfY + 12, 40);
+  camera.lookAt(26, surfY + 3, 28);
+  camera.fov = 50;
+  camera.updateProjectionMatrix();
+  currentFov = 50;
+
+  // Debug: world-data counts for the tower and growth strip cells.
+  {
+    let towerN = 0;
+    for (let h = 1; h <= 9; h += 1) {
+      if (world.get(31, surfY + h, 28) !== AIR) towerN += 1;
+    }
+    console.log('TOWER_BLOCKS=' + towerN);
+    let stripN = 0;
+    for (let i = 0; i < 4; i += 1) {
+      const x = 18 + i * 3;
+      if (world.get(x, surfY + 1, 30) !== AIR) stripN += 1;
+    }
+    if (world.get(27, surfY + 2, 30) !== AIR) stripN += 1;
+    console.log('STRIP_BLOCKS=' + stripN);
+  }
 
     applyWeather('cerah');
     scene.fog = new THREE.Fog(0xBFE8D8, 45, 160);
