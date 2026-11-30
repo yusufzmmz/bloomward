@@ -34,7 +34,7 @@ import {
   setSky,
 } from './render.js';
 import { createCharacter, poseMining, poseNeutral, poseSwing } from './character.js';
-import { createBull, createHusk, createWolf, updateHusk } from './creatures.js';
+import { createBull, createHusk, createWolf, poseRampage, updateHusk } from './creatures.js';
 import { createPlayer } from './player.js';
 import { createHud } from './hud.js';
 import { createSound } from './sound.js';
@@ -311,13 +311,12 @@ function setupShots() {
   }
 
   if (shot === 'cover') {
-    // ---- COVER STAGING (canopy + sunfruit + blight edge, temple at (26,24), bright daylight) ----
     const C = { x: 24, z: 24 };
     const surfY = world.topAt(C.x, C.z);
 
     // Flatten a foreground platform while keeping the world's edge and sky intact.
-    for (let x = 16; x <= 32; x += 1) {
-      for (let z = 20; z <= 28; z += 1) {
+    for (let x = 12; x <= 36; x += 1) {
+      for (let z = 14; z <= 34; z += 1) {
         const top = world.topAt(x, z);
         if (top < 0) continue;
         for (let y = top; y > surfY; y -= 1) {
@@ -333,32 +332,32 @@ function setupShots() {
     // stageCover() mutations: mature canopy, sunfruit dots, purple blight edge.
     stageCover();
 
-    // ---- COVER ACTORS: Roman legionary large front-centre + bull beside/behind, on the island ----
+    // ---- COVER ACTORS: legionary large front-centre, bull beside/behind ----
     const coverLegionary = createCharacter();
     coverLegionary.name = 'gardener';
-    const legX = 24, legZ = 22;
-    coverLegionary.position.set(legX, world.topAt(legX, legZ) + 1, legZ);
-    coverLegionary.rotation.y = Math.PI;
+    coverLegionary.position.set(21, world.topAt(21, 27) + 1, 27);
+    coverLegionary.rotation.y = Math.PI * 0.8;
     poseNeutral(coverLegionary);
     coverLegionary.scale.setScalar(1.6);
     scene.add(coverLegionary);
 
     const coverBull = createBull();
     coverBull.name = 'bull';
-    const bullX = 28, bullZ = 27;
-    coverBull.position.set(bullX, world.topAt(bullX, bullZ) + 1, bullZ);
-    coverBull.rotation.y = Math.PI * 0.5;
+    coverBull.position.set(25, world.topAt(25, 29) + 1, 29);
+    coverBull.rotation.y = Math.PI;
     coverBull.scale.setScalar(1.5);
     scene.add(coverBull);
 
-    // ---- COVER CAMERA: low front angle looking past the legionary toward the temple ----
-    camera.position.set(16, surfY + 3.4, 23);
-    camera.lookAt(24, surfY + 2.0, 24);
-    camera.fov = 56;
+    // ---- COVER CAMERA: elevated three-quarter island vista ----
+    camera.position.set(40, surfY + 13, 44);
+    camera.lookAt(24, surfY + 2, 24);
+    camera.fov = 55;
     camera.updateProjectionMatrix();
-    currentFov = 56;
+    currentFov = 55;
 
-    applyWeather('cerah');
+    applyWeather('senja');
+
+    hud.showTitle();
   } else if (shot === 'grow') {
     // ---- ROBUST GROW STAGING ----
     // Staging platform on centre (24, 24): flatten x in 12..36, z in 16..32.
@@ -508,8 +507,8 @@ function setupShots() {
     const surfY = world.topAt(C.x, C.z);
 
     // Flatten the running ground so the chase reads clearly.
-    for (let x = 16; x <= 32; x += 1) {
-      for (let z = 20; z <= 28; z += 1) {
+    for (let x = 10; x <= 38; x += 1) {
+      for (let z = 14; z <= 34; z += 1) {
         const top = world.topAt(x, z);
         if (top < 0) continue;
         for (let y = top; y > surfY; y -= 1) {
@@ -550,8 +549,9 @@ function setupShots() {
     // Wolf behind the legionary, mid-stride, chasing forward (+Z).
     const battleWolf = createWolf();
     battleWolf.name = 'wolf';
-    battleWolf.position.set(24, surfY + 1, 21.4);
+    battleWolf.position.set(24, surfY + 1, 21.8);
     battleWolf.rotation.y = 0;
+    battleWolf.scale.setScalar(1.2);
     scene.add(battleWolf);
 
     const wLFL = battleWolf.getObjectByName('left-front-leg');
@@ -572,7 +572,7 @@ function setupShots() {
     hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
 
     // Camera on the flank, side-on, both runners in view.
-    camera.position.set(31, surfY + 1.6, 22.7);
+    camera.position.set(29.5, surfY + 1.8, 22.7);
     camera.lookAt(24, surfY + 1.4, 22.7);
     camera.fov = 45;
     camera.updateProjectionMatrix();
@@ -918,19 +918,18 @@ function stageTogether() {
     }
   }
 
-  // Legionary small in the mid-ground for scale, facing the temple.
+  // Legionary, facing the temple across the foreground.
   const legionary = createCharacter();
   legionary.name = 'gardener';
-  legionary.position.set(30, surfY + 1, 32);
-  legionary.rotation.y = Math.PI * 0.25;
+  legionary.position.set(28, surfY + 1, 31);
+  legionary.rotation.y = 0;
   poseNeutral(legionary);
-  legionary.scale.setScalar(1.0);
+  legionary.scale.setScalar(1.3);
   scene.add(legionary);
 
   // Camera far back and high for a wide elevated panorama.
-  // Camera at (24, surfY + 38, 40), lookAt (24, surfY + 4, 24), fov 55.
-  camera.position.set(24, surfY + 38, 40);
-  camera.lookAt(24, surfY + 4, 24);
+  camera.position.set(24, surfY + 15, 52);
+  camera.lookAt(24, surfY + 2, 24);
   camera.fov = 55;
   camera.updateProjectionMatrix();
   currentFov = 55;
@@ -955,6 +954,19 @@ function stageTogether() {
   hud.showGame();
   hud.hidePause();
 
+  // Debug: count non-AIR blocks in the temple box x 23..29, y surfY+1..surfY+10, z 21..27.
+  {
+    let n = 0;
+    for (let x = 23; x <= 29; x += 1) {
+      for (let y = surfY + 1; y <= surfY + 10; y += 1) {
+        for (let z = 21; z <= 27; z += 1) {
+          if (world.get(x, y, z) !== AIR) n += 1;
+        }
+      }
+    }
+    // eslint-disable-next-line no-console
+    console.log('TEMPLE_BLOCKS=' + n);
+  }
 }
 
 /**
