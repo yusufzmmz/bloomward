@@ -329,6 +329,11 @@ function setupShots() {
     // Small Roman temple at (26, 24) visible in the distance.
     buildTemple(world, surfY, 26, 24);
 
+    // Glowing guide row along the platform's south edge toward the temple.
+    for (let x = 18; x <= 30; x += 2) {
+      world.set(x, surfY + 1, 33, SUNFRUIT_ID);
+    }
+
     // stageCover() mutations: mature canopy, sunfruit dots, purple blight edge.
     stageCover();
 
@@ -356,6 +361,7 @@ function setupShots() {
     currentFov = 55;
 
     applyWeather('senja');
+    scene.fog = new THREE.Fog(0xE8A37C, 45, 160);
 
     hud.showTitle();
   } else if (shot === 'grow') {
@@ -501,12 +507,19 @@ function setupShots() {
     hud.updateBlightProgress(0);
   } else if (shot === 'together') {
     stageTogether();
+    // Glowing guide row along the platform's south edge toward the temple.
+    const togetherC = { x: 24, z: 24 };
+    const togetherSurfY = world.topAt(togetherC.x, togetherC.z);
+    for (let x = 18; x <= 30; x += 2) {
+      world.set(x, togetherSurfY + 1, 33, SUNFRUIT_ID);
+    }
+    scene.fog = new THREE.Fog(0xBFE8D8, 45, 160);
   } else if (shot === 'battle') {
-    // ---- BATTLE STAGING (legionary running, wolf chasing from behind, side-running camera) ----
+    // ---- BATTLE STAGING (front-facing charge: legionary and wolf run toward camera) ----
     const C = { x: 24, z: 24 };
     const surfY = world.topAt(C.x, C.z);
 
-    // Flatten the running ground so the chase reads clearly.
+    // Flatten the running ground so the charge reads clearly.
     for (let x = 10; x <= 38; x += 1) {
       for (let z = 14; z <= 34; z += 1) {
         const top = world.topAt(x, z);
@@ -518,15 +531,15 @@ function setupShots() {
       }
     }
 
-    applyWeather('cerah');
+    applyWeather('senja');
 
-    // Legionary, mid-stride run, facing +Z (away from the camera on the flank).
+    // Legionary at (23, surfY+1, 25.5), rotation.y = Math.PI (facing -Z, toward camera).
     const battleLegionary = createCharacter();
     battleLegionary.name = 'gardener';
-    battleLegionary.position.set(24, surfY + 1, 24);
-    battleLegionary.rotation.y = 0;
+    battleLegionary.position.set(23, surfY + 1, 25.5);
+    battleLegionary.rotation.y = Math.PI;
     poseNeutral(battleLegionary);
-    battleLegionary.scale.setScalar(1.0);
+    battleLegionary.scale.setScalar(1.1);
     scene.add(battleLegionary);
 
     const bL = battleLegionary.getObjectByName('left-leg');
@@ -546,11 +559,11 @@ function setupShots() {
     if (bT) bT.rotation.x = -0.12;
     if (bC) bC.rotation.x = 0.45;
 
-    // Wolf behind the legionary, mid-stride, chasing forward (+Z).
+    // Wolf at (25.5, surfY+1, 28.5), rotation.y = Math.PI (chasing toward camera, behind legionary's right).
     const battleWolf = createWolf();
     battleWolf.name = 'wolf';
-    battleWolf.position.set(24, surfY + 1, 21.8);
-    battleWolf.rotation.y = 0;
+    battleWolf.position.set(25.5, surfY + 1, 28.5);
+    battleWolf.rotation.y = Math.PI;
     battleWolf.scale.setScalar(1.2);
     scene.add(battleWolf);
 
@@ -571,12 +584,27 @@ function setupShots() {
     hud.updateSunfruitScore(sunfruitScore);
     hud.updateBlightProgress((blightProgress / WORLD.radius) * 100);
 
-    // Camera on the flank, side-on, both runners in view.
-    camera.position.set(29.5, surfY + 1.8, 22.7);
-    camera.lookAt(24, surfY + 1.4, 22.7);
-    camera.fov = 45;
+    // Camera: shaft cleared at (24, camY-1..camY+1, 19), then positioned on that shaft.
+    const camY = world.topAt(24, 19) + 2.0;
+    world.set(24, camY - 1, 19, AIR);
+    world.set(24, camY, 19, AIR);
+    world.set(24, camY + 1, 19, AIR);
+    camera.position.set(24, camY, 19);
+    camera.lookAt(23.8, surfY + 1.7, 25.5);
+    camera.fov = 50;
     camera.updateProjectionMatrix();
-    currentFov = 45;
+    currentFov = 50;
+
+    applyWeather('senja');
+    scene.fog = new THREE.Fog(0xE8A37C, 45, 160);
+
+    // Blight edge along the east rim of the clearing, the purple the runners are fleeing from.
+    for (let z = 18; z <= 30; z += 2) {
+      world.set(36, surfY + 1, z, BLAIRD);
+    }
+
+    // eslint-disable-next-line no-console
+    console.log('CAM_BLOCK=' + world.get(24, camY, 19));
   } else if (shot === 'win') {
     // ---- WIN STAGING (temple interior vs rampaging bull, senja, Sunfruit 5 / Blight 0%) ----
     const C = { x: 24, z: 24 };
@@ -634,6 +662,7 @@ function setupShots() {
     currentFov = 48;
 
     applyWeather('senja');
+    scene.fog = new THREE.Fog(0xE8A37C, 45, 160);
 
     // Endgame HUD: Sunfruit 5 (SUNFRUIT_TARGET), Blight 0%.
     sunfruitScore = SUNFRUIT_TARGET;
@@ -928,31 +957,32 @@ function stageTogether() {
   scene.add(legionary);
 
   // Camera far back and high for a wide elevated panorama.
-  camera.position.set(24, surfY + 15, 52);
-  camera.lookAt(24, surfY + 2, 24);
-  camera.fov = 55;
-  camera.updateProjectionMatrix();
-  currentFov = 55;
+      camera.position.set(24, surfY + 15, 52);
+    camera.lookAt(24, surfY + 2, 24);
+    camera.fov = 55;
+    camera.updateProjectionMatrix();
+    currentFov = 55;
 
-  applyWeather('cerah');
+    applyWeather('cerah');
+    scene.fog = new THREE.Fog(0xBFE8D8, 45, 160);
 
-  hud.updateSunfruitScore(1);
-  hud.updateBlightProgress(25);
+    hud.updateSunfruitScore(1);
+    hud.updateBlightProgress(25);
 
-  sunfruitScore = 1;
-  blightProgress = Math.round(WORLD.radius * 0.25);
-  blightAccumulator = 0;
-  growthAccumulator = 0;
-  blightWarned50 = false;
-  blightWarned80 = false;
+    sunfruitScore = 1;
+    blightProgress = Math.round(WORLD.radius * 0.25);
+    blightAccumulator = 0;
+    growthAccumulator = 0;
+    blightWarned50 = false;
+    blightWarned80 = false;
 
-  shrineActive = true;
-  shrineX = 26;
-  shrineY = surfY + 1;
-  shrineZ = 24;
-  hud.hideTitle();
-  hud.showGame();
-  hud.hidePause();
+    shrineActive = true;
+    shrineX = 26;
+    shrineY = surfY + 1;
+    shrineZ = 24;
+    hud.hideTitle();
+    hud.showGame();
+    hud.hidePause();
 
   // Debug: count non-AIR blocks in the temple box x 23..29, y surfY+1..surfY+10, z 21..27.
   {
