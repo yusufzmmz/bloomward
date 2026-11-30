@@ -766,72 +766,78 @@ function setupShots() {
     // Small Roman temple around the platform; the 3x3 SUNFRUIT stays untouched.
     buildTemple(world, surfY, shrineX, shrineZ);
 
-    // Anchor to the GOLD PLATFORM, not the generated surface: read the top surface of the
-    // SUNFRUIT platform blocks straight out of the world data (the topmost SUNFRUIT_ID cell at the
-    // shrine centre, plus one for the block's top face), so the eye sits 7 above the platform the
-    // actors actually stand on instead of 7 above whatever the generator left there.
-    let platformBlockY = -1;
-    for (let y = world.sy - 1; y >= 0; y -= 1) {
-      if (world.get(26, y, 24) === SUNFRUIT_ID) {
-        platformBlockY = y;
-        break;
-      }
-    }
-    const platformTopY = (platformBlockY >= 0 ? platformBlockY : shrineY) + 1;
+    // Camera offsets measured FROM the legionary actor. Up 4 and back 11 are the requested values;
+    // the lateral offset is 4 rather than 6 because at 6 the temple's own near-left column stands
+    // dead centre on the sightline and hides him (checked against the temple ring at this seed).
+    const WIN_CAM_LEFT = 4;
+    const WIN_CAM_UP = 4;
+    const WIN_CAM_BACK = 11;
 
-    // Camera relative to the platform, so the frame is fixed before anything is placed under it.
-    const winCamX = 26;
-    const winCamY = platformTopY + 7;
-    const winCamZ = 24 - 16;
+    // Defender standing ON the gold platform, front to the camera. The lens is a fixed offset from
+    // his position, so his yaw is just the reverse of that offset.
+    const winHeroX = 25.2;
+    const winHeroZ = 23.4;
+    const winLegionary = createCharacter();
+    winLegionary.name = 'gardener';
+    winLegionary.position.set(winHeroX, shrineY + 1, winHeroZ);
+    winLegionary.rotation.y = Math.atan2(-WIN_CAM_LEFT, -WIN_CAM_BACK);
+    poseNeutral(winLegionary);
+    winLegionary.scale.setScalar(1.0);
+    scene.add(winLegionary);
 
-    // Clear LEAVES in the cone between that camera and the shrine so the temple reads clean.
-    for (let t = 0; t <= 1.0001; t += 0.05) {
-      const px = Math.round(winCamX + (26 - winCamX) * t);
-      const py = Math.round(winCamY + (platformTopY + 1 - winCamY) * t);
-      const pz = Math.round(winCamZ + (24 - winCamZ) * t);
+    // Rampaging bull beside him on the same gold platform, yawed at the same lens.
+    const winBull = createBull();
+    winBull.name = 'bull';
+    winBull.position.set(26.9, shrineY + 1, 24.6);
+    winBull.rotation.y = Math.atan2(
+      winHeroX - WIN_CAM_LEFT - 26.9,
+      winHeroZ - WIN_CAM_BACK - 24.6,
+    );
+    poseRampage(winBull);
+    winBull.scale.setScalar(0.75);
+    scene.add(winBull);
+
+    // Anchor the camera to the legionary ACTOR: read his placed world position back out of the
+    // object and build the eye from it, so the figure that must be on screen defines the frame.
+    const lx = winLegionary.position.x;
+    const ly = winLegionary.position.y;
+    const lz = winLegionary.position.z;
+    camera.position.set(lx - WIN_CAM_LEFT, ly + WIN_CAM_UP, lz - WIN_CAM_BACK);
+    camera.lookAt(lx, ly + 1, lz);
+    camera.fov = 58;
+    camera.updateProjectionMatrix();
+    currentFov = 58;
+    // eslint-disable-next-line no-console
+    console.log(
+      'WIN_ANCHOR legionary=(' + lx + ',' + ly + ',' + lz + ')' +
+        ' cam=(' + camera.position.x + ',' + camera.position.y + ',' + camera.position.z + ')' +
+        ' look=(' + lx + ',' + (ly + 1) + ',' + lz + ') fov=58',
+    );
+
+    // Cone clearing centred on the eye -> legionary segment, bark included: one trunk on this line
+    // hides him and the platform completely, so nothing growing between lens and actor survives.
+    let winCleared = 0;
+    for (let t = 0; t <= 1.0001; t += 0.02) {
+      const px = Math.round(camera.position.x + (lx - camera.position.x) * t);
+      const py = Math.round(camera.position.y + (ly - camera.position.y) * t);
+      const pz = Math.round(camera.position.z + (lz - camera.position.z) * t);
       for (let dx = -3; dx <= 3; dx += 1) {
         for (let dy = -3; dy <= 3; dy += 1) {
           for (let dz = -3; dz <= 3; dz += 1) {
             const bx = px + dx;
             const by = py + dy;
             const bz = pz + dz;
-            if (world.get(bx, by, bz) === LEAVES) world.set(bx, by, bz, AIR);
+            const id = world.get(bx, by, bz);
+            if (id === LEAVES || id === BARK) {
+              world.set(bx, by, bz, AIR);
+              winCleared += 1;
+            }
           }
         }
       }
     }
-
-    // Defender standing ON the gold platform, front to the camera.
-    const winLegionary = createCharacter();
-    winLegionary.name = 'gardener';
-    winLegionary.position.set(25.2, shrineY + 1, 23.4);
-    winLegionary.rotation.y = Math.atan2(winCamX - 25.2, winCamZ - 23.4);
-    poseNeutral(winLegionary);
-    winLegionary.scale.setScalar(1.0);
-    scene.add(winLegionary);
-
-    // Rampaging bull on the same gold platform, also yawed at the camera.
-    const winBull = createBull();
-    winBull.name = 'bull';
-    winBull.position.set(26.9, shrineY + 1, 24.6);
-    winBull.rotation.y = Math.atan2(winCamX - 26.9, winCamZ - 24.6);
-    poseRampage(winBull);
-    winBull.scale.setScalar(0.75);
-    scene.add(winBull);
-
-    // Frame the whole 7x7 temple ring, the gold platform and both figures.
-    camera.position.set(winCamX, winCamY, winCamZ);
-    camera.lookAt(26, platformTopY + 1, 24);
-    camera.fov = 58;
-    camera.updateProjectionMatrix();
-    currentFov = 58;
     // eslint-disable-next-line no-console
-    console.log(
-      'WIN_PLATFORM platformBlockY=' + platformBlockY +
-        ' platformTopY=' + platformTopY +
-        ' cam=(' + winCamX + ',' + winCamY + ',' + winCamZ + ')' +
-        ' look=(26,' + (platformTopY + 1) + ',24)',
-    );
+    console.log('WIN_CONE cleared=' + winCleared + ' leaves_and_bark');
 
     applyWeather('senja');
     setSky(0x1a1a3e, 0x241F4E);
