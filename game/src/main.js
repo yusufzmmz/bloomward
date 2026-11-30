@@ -269,26 +269,6 @@ function setupShots() {
 
   // ---- stage the world with the requested shot's mutations ---------------------------------
 
-  if (shot === 'cover') {
-    stageCover();
-  } else if (shot === 'grow') {
-    stageGrow();
-  } else if (shot === 'build') {
-    stageBuild();
-  } else if (shot === 'shrine') {
-    stageShrine();
-  } else if (shot === 'together') {
-    stageTogether();
-  } else if (shot === 'battle') {
-    stageBattle();
-  }
-
-  // ---- stage ONLY the live together branch into the world for the screenshot loop ---------
-  // (kept in sync with the renamed branch name in shots.json and AGENTS.md)
-  if (shot === 'together') {
-    stageTogether();
-  }
-
   // ---- build the island mesh AFTER all staging mutations ----------------------------------
 
   scene.remove(island);
@@ -331,7 +311,7 @@ function setupShots() {
   }
 
   if (shot === 'cover') {
-    // ---- COVER STAGING (legionary hero, bull beside, temple distant, bright daylight) ----
+    // ---- COVER STAGING (canopy + sunfruit + blight edge, temple at (26,24), bright daylight) ----
     const C = { x: 24, z: 24 };
     const surfY = world.topAt(C.x, C.z);
 
@@ -350,64 +330,7 @@ function setupShots() {
     // Small Roman temple at (26, 24) visible in the distance.
     buildTemple(world, surfY, 26, 24);
 
-    terrainTop = world.topAt(C.x, C.z);
-    sunbladeSlot = 10;
-    hud.hideTitle();
-    hud.showGame();
-    hud.hidePause();
-
-    // Quiet background load so the fright-event and arena cues in growth/movement stay idle.
-    world = createWorld(shotSeed);
-    island = buildIslandMesh(world);
-    if (prevIsland) { scene.remove(prevIsland); prevIsland.geometry.dispose(); prevIsland.material.dispose(); }
-    prevIsland = island;
-    scene.add(island);
-    player = createPlayer(world, renderer.domElement);
-    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
-    mouse = new THREE.Vector2(0, 0);
-    gameCamera = camera; gameRenderer = renderer; gameScene = scene;
-    gameHud = hud; gamePlayer = player; gameLoop = loop;
-    targetSeed = shotSeed;
-    targetBuildId = 4;
-    targetBuildPos = new THREE.Vector3(C.x + 0.5, terrainTop + 1, C.z + 0.5);
-    arState = 'pending';
-    arMode = true;
-    arDeadline = performance.now() + 100;
-  } else if (shot === 'grow') {
-    arState = 'pending';
-    arMode = true;
-    arDeadline = performance.now() + 100;
-  } else if (shot === 'build') {
-    arState = 'pending';
-    arMode = true;
-    arDeadline = performance.now() + 100;
-  } else if (shot === 'shrine') {
-    arState = 'pending';
-    arMode = true;
-    arDeadline = performance.now() + 100;
-  } else if (shot === 'together') {
-    arState = 'pending';
-    arMode = true;
-    arDeadline = performance.now() + 100;
-  } else if (shot === 'battle') {
-    arState = 'pending';
-    arMode = true;
-    arDeadline = performance.now() + 100;
-  } else if (shot === 'win') {
-    arState = 'pending';
-    arMode = true;
-    arDeadline = performance.now() + 100;
-  } else if (shot === 'title') {
-    arState = 'pending';
-    arMode = true;
-    arDeadline = performance.now() + 100;
-  } else {
-    arState = 'pending';
-    arMode = true;
-    arDeadline = performance.now() + 100;
-  }
-
-    // stageCover() mutations (re-run the mature canopy + sunfruit dots + blight edge).
+    // stageCover() mutations: mature canopy, sunfruit dots, purple blight edge.
     stageCover();
   } else if (shot === 'grow') {
     // ---- ROBUST GROW STAGING ----
@@ -457,6 +380,101 @@ function setupShots() {
     hud.updateBlightProgress(0);
 
     // No husks spawn in shot mode except the one staged in battle.
+  } else if (shot === 'build') {
+    // ---- ROBUST BUILD STAGING ----
+    // Builder platform on centre (24, 24).
+    const C = { x: 24, z: 24 };
+    const surfY = world.topAt(C.x, C.z);
+
+    // Flatten the platform: x in 16..32, z in 20..28.
+    for (let x = 16; x <= 32; x += 1) {
+      for (let z = 20; z <= 28; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        for (let y = top; y > surfY; y -= 1) {
+          world.set(x, y, z, AIR);
+        }
+        world.set(x, surfY, z, GRASS);
+      }
+    }
+
+    // Gardener at (22, surfY + 1, 24) with poseMining, facing +x (rotation.y = Math.PI / 2).
+    gardener.position.set(22, surfY + 1, 24);
+    gardener.rotation.y = Math.PI / 2;
+    poseMining(gardener);
+
+    // A DIRT block at (24, surfY + 1, 24) as the block being mined.
+    world.set(24, surfY + 1, 24, DIRT);
+
+    // Camera at (22, surfY + 3, 31), lookAt (23.5, surfY + 1.2, 24), fov 52.
+    camera.position.set(22, surfY + 3, 31);
+    camera.lookAt(23.5, surfY + 1.2, 24);
+    camera.fov = 52;
+    camera.updateProjectionMatrix();
+    currentFov = 52;
+
+    // Replace scene fog for shot mode.
+    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
+
+    selected = 1;
+    hud.setHotbar(HOTBAR, selected);
+    hud.updateSunfruitScore(2);
+    hud.updateBlightProgress(0);
+
+    // stageBuild() removed the pit-clearing; nothing extra needed.
+  } else if (shot === 'shrine') {
+    // ---- ROBUST SHRINE STAGING ----
+    // Build the shrine ON the platform at (26, 24).
+    const C = { x: 24, z: 24 };
+    const surfY = world.topAt(C.x, C.z);
+
+    // Flatten the platform: x in 16..32, z in 20..28.
+    for (let x = 16; x <= 32; x += 1) {
+      for (let z = 20; z <= 28; z += 1) {
+        const top = world.topAt(x, z);
+        if (top < 0) continue;
+        for (let y = top; y > surfY; y -= 1) {
+          world.set(x, y, z, AIR);
+        }
+        world.set(x, surfY, z, GRASS);
+      }
+    }
+
+    // Shrine staging assignments first, before world.set uses them.
+    shrineX = 26;
+    shrineZ = 24;
+    shrineY = surfY + 1;
+    shrineActive = true;
+
+    // Shrine at (26, 24): 3x3 SUNFRUIT_ID platform at surfY + 1.
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dz = -1; dz <= 1; dz += 1) {
+        world.set(shrineX + dx, shrineY, shrineZ + dz, SUNFRUIT_ID);
+      }
+    }
+    // Small Roman temple around the platform (replaces the old shrine pillar + top SUNFRUIT).
+    // Columns around the platform edge, a flat roof slab above them (ring, interior open and
+    // reachable), and a stepped triangular pediment on the front. The 3x3 SUNFRUIT platform
+    // (the win trigger) is left untouched.
+    buildTemple(world, surfY, shrineX, shrineZ);
+
+    // Gardener stands on the ground at (26, surfY + 1, 28) facing the shrine (rotation.y = Math.PI).
+    gardener.position.set(26, surfY + 1, 28);
+    gardener.rotation.y = Math.PI;
+
+    // Camera low at (26, surfY + 2, 33), lookAt (26, surfY + 5, 24), fov 46 — looking slightly up.
+    camera.position.set(26, surfY + 2, 33);
+    camera.lookAt(26, surfY + 5, 24);
+    camera.fov = 46;
+    camera.updateProjectionMatrix();
+    currentFov = 46;
+
+    applyWeather('cerah');
+
+    hud.updateSunfruitScore(1);
+    hud.updateBlightProgress(0);
+  } else if (shot === 'together') {
+    stageTogether();
   } else if (shot === 'battle') {
     // ---- BATTLE STAGING (legionary running, wolf chasing from behind, side-running camera) ----
     const C = { x: 24, z: 24 };
@@ -532,115 +550,6 @@ function setupShots() {
     camera.fov = 45;
     camera.updateProjectionMatrix();
     currentFov = 45;
-  } else if (shot === 'together') {
-    stageTogether();
-  } else if (shot === 'battle') {
-    stageBattle();
-  } else if (shot === 'build') {
-
-    camera.lookAt(24, surfY + 1.4, 22.7);
-    camera.fov = 45;
-    camera.updateProjectionMatrix();
-    currentFov = 45;
-
-    stageTogether();
-  } else if (shot === 'build') {
-    // ---- ROBUST BUILD STAGING ----
-    // Builder platform on centre (24, 24).
-    const C = { x: 24, z: 24 };
-    const surfY = world.topAt(C.x, C.z);
-
-    // Flatten the platform: x in 16..32, z in 20..28.
-    for (let x = 16; x <= 32; x += 1) {
-      for (let z = 20; z <= 28; z += 1) {
-        const top = world.topAt(x, z);
-        if (top < 0) continue;
-        for (let y = top; y > surfY; y -= 1) {
-          world.set(x, y, z, AIR);
-        }
-        world.set(x, surfY, z, GRASS);
-      }
-    }
-
-    // Gardener at (22, surfY + 1, 24) with poseMining, facing +x (rotation.y = Math.PI / 2).
-    gardener.position.set(22, surfY + 1, 24);
-    gardener.rotation.y = Math.PI / 2;
-    poseMining(gardener);
-
-    // A DIRT block at (24, surfY + 1, 24) as the block being mined.
-    world.set(24, surfY + 1, 24, DIRT);
-
-    // Camera at (22, surfY + 3, 31), lookAt (23.5, surfY + 1.2, 24), fov 52.
-    camera.position.set(22, surfY + 3, 31);
-    camera.lookAt(23.5, surfY + 1.2, 24);
-    camera.fov = 52;
-    camera.updateProjectionMatrix();
-    currentFov = 52;
-
-    // Replace scene fog for shot mode.
-    scene.fog = new THREE.Fog(0x9fd9c9, 120, 400);
-
-    selected = 1;
-    hud.setHotbar(HOTBAR, selected);
-    hud.updateSunfruitScore(2);
-    hud.updateBlightProgress(0);
-
-    // stageBuild() removed the pit-clearing; nothing extra needed.
-  } else if (shot === 'battle') {
-    stageBattle();
-  } else if (shot === 'together') {
-    stageTogether();
-  } else if (shot === 'shrine') {
-    // ---- ROBUST SHRINE STAGING ----
-    // Build the shrine ON the platform at (26, 24).
-    const C = { x: 24, z: 24 };
-    const surfY = world.topAt(C.x, C.z);
-
-    // Flatten the platform: x in 16..32, z in 20..28.
-    for (let x = 16; x <= 32; x += 1) {
-      for (let z = 20; z <= 28; z += 1) {
-        const top = world.topAt(x, z);
-        if (top < 0) continue;
-        for (let y = top; y > surfY; y -= 1) {
-          world.set(x, y, z, AIR);
-        }
-        world.set(x, surfY, z, GRASS);
-      }
-    }
-
-    // Shrine staging assignments first, before world.set uses them.
-    shrineX = 26;
-    shrineZ = 24;
-    shrineY = surfY + 1;
-    shrineActive = true;
-
-    // Shrine at (26, 24): 3x3 SUNFRUIT_ID platform at surfY + 1.
-    for (let dx = -1; dx <= 1; dx += 1) {
-      for (let dz = -1; dz <= 1; dz += 1) {
-        world.set(shrineX + dx, shrineY, shrineZ + dz, SUNFRUIT_ID);
-      }
-    }
-    // Small Roman temple around the platform (replaces the old shrine pillar + top SUNFRUIT).
-    // Columns around the platform edge, a flat roof slab above them (ring, interior open and
-    // reachable), and a stepped triangular pediment on the front. The 3x3 SUNFRUIT platform
-    // (the win trigger) is left untouched.
-    buildTemple(world, surfY, shrineX, shrineZ);
-
-    // Gardener stands on the ground at (26, surfY + 1, 28) facing the shrine (rotation.y = Math.PI).
-    gardener.position.set(26, surfY + 1, 28);
-    gardener.rotation.y = Math.PI;
-
-    // Camera low at (26, surfY + 2, 33), lookAt (26, surfY + 5, 24), fov 46 — looking slightly up.
-    camera.position.set(26, surfY + 2, 33);
-    camera.lookAt(26, surfY + 5, 24);
-    camera.fov = 46;
-    camera.updateProjectionMatrix();
-    currentFov = 46;
-
-    applyWeather('cerah');
-
-    hud.updateSunfruitScore(1);
-    hud.updateBlightProgress(0);
   } else if (shot === 'win') {
     // ---- WIN STAGING (temple interior vs rampaging bull, senja, Sunfruit 5 / Blight 0%) ----
     const C = { x: 24, z: 24 };
