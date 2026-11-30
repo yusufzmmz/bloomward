@@ -34,7 +34,7 @@ import {
   setSky,
 } from './render.js';
 import { createCharacter, poseMining, poseNeutral, poseSwing } from './character.js';
-import { createBull, createHusk, createWolf, poseRampage, updateHusk } from './creatures.js';
+import { createBull, createHusk, createWolf, poseRampage, updateHusk, createDragon } from './creatures.js';
 import { createPlayer } from './player.js';
 import { createHud } from './hud.js';
 import { createSound } from './sound.js';
@@ -373,7 +373,32 @@ function setupShots() {
     currentFov = 55;
 
     applyWeather('senja');
-    scene.fog = new THREE.Fog(0xE8A37C, 45, 160);
+    setSky(0x1a1a3e, 0x2a2356);
+    scene.fog = new THREE.Fog(0x2A2356, 45, 170);
+
+    // Meteor shower: 6 glowing streaks high behind the island.
+    for (let i = 0; i < 6; i += 1) {
+      const mx = 6 + Math.random() * 24;
+      const my = surfY + 18 + Math.random() * 12;
+      const mz = 4 + Math.random() * 10;
+      const len = 6 + Math.random() * 4;
+      const geo = new THREE.BoxGeometry(0.12, 0.12, len);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffe8c8, transparent: true, opacity: 0.9 });
+      const meteor = new THREE.Mesh(geo, mat);
+      meteor.position.set(mx, my, mz);
+      meteor.rotation.x = Math.PI / 2 + 0.3;
+      meteor.rotation.y = -Math.PI / 2;
+      meteor.rotation.z = 0.3;
+      scene.add(meteor);
+    }
+
+    // Dragon flying above the island as a silhouette against the meteor sky.
+    const coverDragon = createDragon();
+    coverDragon.name = 'dragon';
+    coverDragon.position.set(14, surfY + 15, 16);
+    coverDragon.rotation.y = Math.PI * 0.25;
+    coverDragon.rotation.z = 0.2;
+    scene.add(coverDragon);
 
     hud.showTitle();
     hud.showShotCaption('Blocks you plant grow into towers. Climb them. Outgrow the Blight.');
@@ -560,6 +585,8 @@ function setupShots() {
     }
 
     applyWeather('senja');
+    setSky(0x1a1a3e, 0x2a2356);
+    scene.fog = new THREE.Fog(0x2A2356, 45, 170);
 
     // Legionary at (23, surfY+1, 25.5), rotation.y = Math.PI, leaning forward (fleeing, glancing back).
     const battleLegionary = createCharacter();
@@ -627,7 +654,8 @@ function setupShots() {
     currentFov = 50;
 
     applyWeather('senja');
-    scene.fog = new THREE.Fog(0xE8A37C, 45, 160);
+    setSky(0x1a1a3e, 0x2a2356);
+    scene.fog = new THREE.Fog(0x2A2356, 45, 170);
 
     // Blight edge along the east rim of the clearing, the purple the runners are fleeing from.
     for (let z = 18; z <= 30; z += 2) {
@@ -695,7 +723,24 @@ function setupShots() {
     currentFov = 50;
 
     applyWeather('senja');
-    scene.fog = new THREE.Fog(0xE8A37C, 45, 160);
+    setSky(0x1a1a3e, 0x2a2356);
+    scene.fog = new THREE.Fog(0x2A2356, 45, 170);
+
+    // Meteor shower: 3 glowing streaks in the background sky.
+    for (let i = 0; i < 3; i += 1) {
+      const mx = 10 + Math.random() * 20;
+      const my = shrineY + 8 + Math.random() * 8;
+      const mz = 4 + Math.random() * 10;
+      const len = 6 + Math.random() * 4;
+      const geo = new THREE.BoxGeometry(0.12, 0.12, len);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffe8c8, transparent: true, opacity: 0.9 });
+      const meteor = new THREE.Mesh(geo, mat);
+      meteor.position.set(mx, my, mz);
+      meteor.rotation.x = Math.PI / 2 + 0.3;
+      meteor.rotation.y = -Math.PI / 2;
+      meteor.rotation.z = 0.3;
+      scene.add(meteor);
+    }
 
     // Endgame HUD: Sunfruit 5 (SUNFRUIT_TARGET), Blight 0%.
     sunfruitScore = SUNFRUIT_TARGET;
@@ -1020,6 +1065,12 @@ function stageTogether() {
 
     applyWeather('cerah');
     scene.fog = new THREE.Fog(0xBFE8D8, 45, 160);
+
+    // Dragon far in the background sky.
+    const togetherDragon = createDragon();
+    togetherDragon.name = 'dragon';
+    togetherDragon.position.set(24, surfY + 20, 6);
+    scene.add(togetherDragon);
 
     hud.updateSunfruitScore(2);
     hud.updateBlightProgress(35);

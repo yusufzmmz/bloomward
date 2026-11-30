@@ -501,3 +501,127 @@ function matBull(color, roughness = 0.95) {
 function matWolf(color, roughness = 0.9) {
   return new THREE.MeshStandardMaterial({ color, roughness });
 }
+
+// ---- DRAGON ----------------------------------------------------------------------------------
+// An original blocky dragon: long segmented body, two flat spread wings, horned head, and a
+// trailing tail. Dark violet body with a pale belly. It faces +Z by default; rotate around Y to
+// aim it elsewhere.
+export function createDragon() {
+  const group = new THREE.Group();
+
+  const BODY_COLOR = new THREE.Color(0x3a2050);
+  const BELLY_COLOR = new THREE.Color(0x9c8aa8);
+  const WING_COLOR = new THREE.Color(0x2a1840);
+  const HORN_COLOR = new THREE.Color(0x6a5070);
+
+  // ---- body segments: a long chain of boxes tapering toward the tail ------------------
+  const segCount = 5;
+  const segGeo = new THREE.BoxGeometry(0.5, 0.35, 0.7);
+  const bodyMat = new THREE.MeshStandardMaterial({ color: BODY_COLOR, roughness: 0.9 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: BELLY_COLOR, roughness: 0.9 });
+
+  for (let i = 0; i < segCount; i += 1) {
+    const seg = new THREE.Mesh(segGeo, bodyMat);
+    const t = i / (segCount - 1);
+    const x = -1.2 + i * 0.6;
+    const scaleZ = 1 - t * 0.4;
+    seg.position.set(x, 0.4, 0);
+    seg.scale.z = scaleZ;
+    seg.name = 'body-' + i;
+    group.add(seg);
+
+    // Pale belly strip on the underside of each segment.
+    const belly = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.08, 0.5 * scaleZ),
+      bellyMat,
+    );
+    belly.position.set(x, 0.2, 0);
+    belly.name = 'belly-' + i;
+    group.add(belly);
+  }
+
+  // ---- neck + head: horned head at the front ------------------------------------------
+  const neck = new THREE.Mesh(
+    new THREE.BoxGeometry(0.35, 0.3, 0.4),
+    bodyMat,
+  );
+  neck.position.set(0.3, 0.55, 0.35);
+  neck.name = 'neck';
+  group.add(neck);
+
+  const headGroup = new THREE.Group();
+  headGroup.name = 'head';
+  headGroup.position.set(0.6, 0.65, 0.5);
+  group.add(headGroup);
+
+  // Head block.
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.3, 0.35),
+    bodyMat,
+  );
+  head.position.set(0, 0.1, 0.1);
+  head.name = 'head-block';
+  headGroup.add(head);
+
+  // Horns: two small triangles on top of the head.
+  const hornGeo = new THREE.BoxGeometry(0.06, 0.22, 0.06);
+  const hornMat = new THREE.MeshStandardMaterial({ color: HORN_COLOR, roughness: 0.8 });
+  const leftHorn = new THREE.Mesh(hornGeo, hornMat);
+  leftHorn.position.set(-0.15, 0.32, 0.05);
+  leftHorn.rotation.z = -0.15;
+  leftHorn.name = 'left-horn';
+  headGroup.add(leftHorn);
+
+  const rightHorn = new THREE.Mesh(hornGeo, hornMat);
+  rightHorn.position.set(0.15, 0.32, 0.05);
+  rightHorn.rotation.z = 0.15;
+  rightHorn.name = 'right-horn';
+  headGroup.add(rightHorn);
+
+  // Eye.
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffb02e });
+  const eyeGeo = new THREE.BoxGeometry(0.05, 0.06, 0.03);
+  const eye = new THREE.Mesh(eyeGeo, eyeMat);
+  eye.position.set(0, 0.16, 0.28);
+  eye.name = 'eye';
+  headGroup.add(eye);
+
+  // ---- wings: two flat spread wings on the sides ------------------------------------
+  const wingMat = new THREE.MeshStandardMaterial({ color: WING_COLOR, roughness: 0.95, side: THREE.DoubleSide });
+  const wingGeo = new THREE.BoxGeometry(1.6, 0.04, 0.7);
+
+  const leftWing = new THREE.Mesh(wingGeo, wingMat);
+  leftWing.position.set(-0.5, 0.5, 0.1);
+  leftWing.rotation.z = 0.4;
+  leftWing.rotation.x = -0.2;
+  leftWing.name = 'left-wing';
+  group.add(leftWing);
+
+  const rightWing = new THREE.Mesh(wingGeo, wingMat);
+  rightWing.position.set(0.5, 0.5, 0.1);
+  rightWing.rotation.z = -0.4;
+  rightWing.rotation.x = 0.2;
+  rightWing.name = 'right-wing';
+  group.add(rightWing);
+
+  // ---- tail: a tapering chain trailing behind ----------------------------------------
+  const tailGroup = new THREE.Group();
+  tailGroup.name = 'tail';
+  tailGroup.position.set(-1.4, 0.3, 0);
+  group.add(tailGroup);
+
+  for (let i = 0; i < 3; i += 1) {
+    const t = i / 2;
+    const seg = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3 * (1 - t * 0.5), 0.2 * (1 - t * 0.4), 0.5 * (1 - t * 0.3)),
+      bodyMat,
+    );
+    seg.position.set(-i * 0.45, 0, 0);
+    seg.rotation.x = -0.15 * (i + 1);
+    seg.name = 'tail-' + i;
+    tailGroup.add(seg);
+  }
+
+  group.userData = { health: 10, height: 1.4 };
+  return group;
+}
